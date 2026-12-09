@@ -1,0 +1,37 @@
+import { defineConfig } from "vitest/config";
+import { playwright } from "@vitest/browser-playwright";
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        test: {
+          name: "node",
+          include: [
+            "packages/**/*.test.ts",
+            "apps/web/src/**/*.test.ts",
+            "tools/anti-slop/tests/**/*.test.ts",
+            "tests/**/*.test.ts",
+          ],
+          exclude: ["tests/**/*.browser.test.ts"],
+          testTimeout: 20000,
+          hookTimeout: 20000,
+        },
+      },
+      {
+        server: { proxy: { "/rpc": "http://127.0.0.1:44319" } },
+        test: {
+          name: "browser",
+          include: ["tests/**/*.browser.test.ts"],
+          globalSetup: ["./tests/browser-setup.ts"],
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
+  },
+});

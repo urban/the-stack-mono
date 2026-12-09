@@ -1,0 +1,15 @@
+{
+  "name": "@stack/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/notes.ts",
+    "./contract": "./src/contract.ts",
+    "./protocol/rpc": "./src/protocol/rpc.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "effect": "4.2.1"
+  }
+}

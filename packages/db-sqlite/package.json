@@ -1,0 +1,14 @@
+{
+  "name": "@stack/db-sqlite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/notes.ts"
+  },
+  "dependencies": {
+    "@effect/sql-sqlite-node": "4.2.1",
+    "@stack/core": "workspace:*",
+    "effect": "4.2.1"
+  }
+}

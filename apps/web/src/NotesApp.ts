@@ -1,0 +1,292 @@
+import { Effect, Layer, Match, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Command, Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { Note } from "@stack/core/contract";
+import { NotesClient } from "./client.ts";
+
+const NotesTag = Query.Tag("notes");
+
+export class AllNotes extends Query.Service<AllNotes>()("notes/AllNotes", {
+  args: {},
+  success: Schema.Array(Note),
+  error: Schema.String,
+  tags: [NotesTag],
+  staleTime: "5 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* NotesClient;
+
+      return () => client.list.pipe(Effect.mapError(String));
+    }),
+  );
+}
+
+export const Message = UiSchema.TaggedEnum({
+  ChangedCreate: { title: Schema.String },
+  ChangedDraft: { title: Schema.String },
+  Selected: { note: Note },
+  SubmittedCreate: {},
+  SubmittedRename: {},
+  Succeeded: { note: Note },
+  Conflicted: { current: Note },
+  Rejected: { reason: Schema.String },
+  Refreshed: { notes: Schema.Array(Note) },
+  RefreshFailed: {},
+  RequestedRefresh: {},
+  Uncertain: {},
+});
+
+export const Model = Schema.Struct({
+  createTitle: Schema.String,
+  selected: Schema.NullOr(Note),
+  draft: Schema.String,
+  phase: Schema.Literals([
+    "idle",
+    "creating",
+    "editing",
+    "saving",
+    "conflict",
+    "failed",
+    "uncertain",
+    "refreshing",
+  ]),
+  notice: Schema.String,
+});
+
+const busy = (phase: typeof Model.Type.phase) =>
+  phase === "creating" || phase === "saving" || phase === "uncertain" || phase === "refreshing";
+
+export class Create extends Command.Service<Create>()("notes/Create", {
+  args: { title: Schema.String },
+  success: Message,
+  invalidates: () => [NotesTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* NotesClient;
+
+      return (args) =>
+        client.create(args.title).pipe(
+          Effect.match({
+            onSuccess: (note) => Message.Succeeded({ note }),
+            onFailure: (error) =>
+              Match.value(error).pipe(
+                Match.tag("RpcClientError", () => Message.Uncertain()),
+                Match.orElse((failure) => Message.Rejected({ reason: String(failure) })),
+              ),
+          }),
+        );
+    }),
+  );
+}
+
+export class Rename extends Command.Service<Rename>()("notes/Rename", {
+  args: { note: Note },
+  success: Message,
+  invalidates: () => [NotesTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* NotesClient;
+
+      return (args) =>
+        client.rename(args.note).pipe(
+          Effect.match({
+            onSuccess: (note) => Message.Succeeded({ note }),
+            onFailure: (error) =>
+              Match.value(error).pipe(
+                Match.tag("RpcClientError", () => Message.Uncertain()),
+                Match.tag("RevisionConflict", (conflict) =>
+                  Message.Conflicted({ current: conflict.current }),
+                ),
+                Match.orElse((failure) => Message.Rejected({ reason: String(failure) })),
+              ),
+          }),
+        );
+    }),
+  );
+}
+
+export class Refresh extends Command.Service<Refresh>()("notes/Refresh", { success: Message }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const query = yield* AllNotes;
+
+      return () =>
+        AllNotes.invalidate().pipe(
+          Effect.andThen(AllNotes.get({}).pipe(Effect.provideService(AllNotes, query))),
+          Effect.match({
+            onSuccess: (notes) => Message.Refreshed({ notes }),
+            onFailure: () => Message.RefreshFailed(),
+          }),
+        );
+    }),
+  );
+}
+
+export const AppLayers = Layer.mergeAll(
+  Create.layer,
+  Rename.layer,
+  Refresh.layer,
+  Query.layer(),
+).pipe(Layer.provideMerge(AllNotes.layer));
+
+export const NotesApp = Html.component({
+  name: "StackNotes",
+  model: Model,
+  message: Message,
+  queries: { notes: { query: AllNotes, args: () => ({}) } },
+}).make({
+  init: () => ({ createTitle: "", selected: null, draft: "", phase: "idle", notice: "" }),
+  update: {
+    ChangedCreate: ($, message) =>
+      busy($.model.phase) ? $.model : $.evolve({ createTitle: message.title }),
+    ChangedDraft: ($, message) =>
+      busy($.model.phase) ? $.model : $.evolve({ draft: message.title }),
+    Selected: ($, message) =>
+      busy($.model.phase)
+        ? $.model
+        : $.evolve({
+            selected: message.note,
+            draft: message.note.title,
+            phase: "editing",
+            notice: "",
+          }),
+    SubmittedCreate: ($) =>
+      busy($.model.phase)
+        ? $.model
+        : $.evolve({ phase: "creating", notice: "Creating…" }).run(
+            Create.make({ title: $.model.createTitle }),
+          ),
+    SubmittedRename: ($) =>
+      busy($.model.phase) || !$.model.selected
+        ? $.model
+        : $.evolve({ phase: "saving", notice: "Saving…" }).run(
+            Rename.make({ note: { ...$.model.selected, title: $.model.draft } }),
+          ),
+    Succeeded: ($, message) =>
+      $.model.phase !== "creating" &&
+      $.model.selected !== null &&
+      $.model.selected.id !== message.note.id
+        ? $.model
+        : $.evolve({
+            selected: message.note,
+            draft: message.note.title,
+            createTitle: "",
+            phase: "editing",
+            notice: "Saved to SQLite.",
+          }),
+    Conflicted: ($, message) =>
+      $.model.selected?.id !== message.current.id
+        ? $.model
+        : $.evolve({
+            selected: message.current,
+            phase: "conflict",
+            notice:
+              "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.",
+          }),
+    Rejected: ($, message) => $.evolve({ phase: "failed", notice: message.reason }),
+    RequestedRefresh: ($) =>
+      busy($.model.phase) && $.model.phase !== "uncertain"
+        ? $.model
+        : $.evolve({ phase: "refreshing", notice: "Refreshing…" }).run(Refresh.make()),
+    Refreshed: ($, message) => {
+      const selected = message.notes.find((note) => note.id === $.model.selected?.id) ?? null;
+
+      return $.evolve({
+        selected,
+        phase: selected ? "editing" : "idle",
+        notice: "Refreshed. Inspect the authoritative notes before repeating an uncertain write.",
+      });
+    },
+    RefreshFailed: ($) =>
+      $.evolve({
+        phase: "uncertain",
+        notice: "Refresh failed. Check the local server and refresh again before writing.",
+      }),
+    Uncertain: ($) =>
+      $.evolve({
+        phase: "uncertain",
+        notice:
+          "The write outcome is uncertain. Refresh and inspect the notes before trying again.",
+      }),
+  },
+  view: (h, model) =>
+    h.main(
+      h.header(
+        h.p.class("eyebrow").children("THE STACK / RUNNABLE REFERENCE"),
+        h.h1("Notes, with clear owners."),
+        h.p(
+          "One capability. A local server, an Effect UI app, and a CLI. SQLite keeps the record.",
+        ),
+      ),
+      h.section.attr("aria-label", "Create a note").children(
+        h.h2("Create a note"),
+        h.form.on("submit", Message.SubmittedCreate()).children(
+          h.label.attr("for", "new-title").children("Note title"),
+          h.input
+            .attr("id", "new-title")
+            .disabled(busy(model.phase))
+            .value(model.createTitle)
+            .on("input", (event) => Message.ChangedCreate({ title: event.value })),
+          Button(h, {
+            onPress: Message.SubmittedCreate(),
+            props: { disabled: busy(model.phase) || model.createTitle.trim().length === 0 },
+          }).children("Create note"),
+        ),
+      ),
+      h.div.class("workspace").children(
+        h.section.attr("aria-label", "Your notes").children(
+          h.h2("Your notes"),
+          Button(h, {
+            onPress: Message.RequestedRefresh(),
+            props: { disabled: busy(model.phase) && model.phase !== "uncertain" },
+          }).children("Refresh"),
+          AsyncResult.match(h.queries.notes, {
+            onInitial: () => h.p("Loading notes…"),
+            onFailure: () =>
+              h.p.attr("role", "alert").children("Could not load notes. Check the local server."),
+            onSuccess: (result) =>
+              result.value.length === 0
+                ? h.p("No notes yet. Create your first one.")
+                : h.ul(
+                    result.value.map((note) =>
+                      h.li.key(note.id).children(
+                        Button(h, {
+                          onPress: Message.Selected({ note }),
+                          props: { disabled: busy(model.phase) },
+                        }).children(note.title),
+                        h.small(`Revision ${note.revision}`),
+                      ),
+                    ),
+                  ),
+          }),
+        ),
+        h.section.attr("aria-label", "Note editor").children(
+          h.h2("Note editor"),
+          model.selected
+            ? h.form.on("submit", Message.SubmittedRename()).children(
+                h.p(`Editing revision ${model.selected.revision}`),
+                h.label.attr("for", "edit-title").children("Rename title"),
+                h.input
+                  .attr("id", "edit-title")
+                  .disabled(busy(model.phase))
+                  .value(model.draft)
+                  .on("input", (event) => Message.ChangedDraft({ title: event.value })),
+                Button(h, {
+                  onPress: Message.SubmittedRename(),
+                  props: { disabled: busy(model.phase) || model.draft.trim().length === 0 },
+                }).children("Save title"),
+              )
+            : h.p("Select a note to edit its title."),
+        ),
+      ),
+      h.p.attr("role", "status").attr("aria-live", "polite").children(model.notice),
+      h.footer(
+        "Model → Message → Command → RPC → core operation → SQLite. Inspect messages with the Effect UI inspector; follow backend spans through OTLP.",
+      ),
+    ),
+});

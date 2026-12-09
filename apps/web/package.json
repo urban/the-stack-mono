@@ -1,0 +1,15 @@
+{
+  "name": "@stack/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@effect/ui-devtools": "4.2.1",
+    "@stack/core": "workspace:*",
+    "effect": "4.2.1"
+  }
+}
