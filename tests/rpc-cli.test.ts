@@ -18,7 +18,9 @@ const freePort = () =>
     probe.listen(0, "127.0.0.1", () => {
       const address = probe.address();
 
-      if (!address || Predicate.isString(address)) return reject(new Error("Missing port"));
+      if (!address || Predicate.isString(address)) {
+        return reject(new Error("Missing port"));
+      }
       probe.close(() => resolve(address.port));
     });
   });

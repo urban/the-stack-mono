@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { expect, test } from "vitest";
 
-const files = (root: string): string[] =>
+const files = (root: string): Array<string> =>
   readdirSync(root, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? files(join(root, entry.name)) : [join(root, entry.name)],
   );
@@ -33,7 +33,7 @@ const policies = [
   },
 ];
 
-for (const policy of policies)
+for (const policy of policies) {
   test(`${policy.directory} enforces its allowed dependency direction`, () => {
     for (const file of files(`${policy.directory}/src`).filter(
       (path) => path.endsWith(".ts") && !path.endsWith(".test.ts"),
@@ -45,19 +45,24 @@ for (const policy of policies)
       ].map((match) => {
         const specifier = match[1];
 
-        if (!specifier) throw new Error(`Missing module specifier in ${file}`);
+        if (!specifier) {
+          throw new Error(`Missing module specifier in ${file}`);
+        }
 
         return specifier;
       });
 
       for (const specifier of specifiers) {
-        if (specifier.startsWith(".")) {
-          const target = relative(process.cwd(), resolve(dirname(file), specifier));
-          expect(
-            target.startsWith(`${policy.directory}/`) || policy.shared.includes(target),
-            `${file} → ${specifier}`,
-          ).toBe(true);
-        } else expect(policy.external.test(specifier), `${file} → ${specifier}`).toBe(true);
+        const target = specifier.startsWith(".")
+          ? relative(process.cwd(), resolve(dirname(file), specifier))
+          : undefined;
+        const allowed =
+          target === undefined
+            ? policy.external.test(specifier)
+            : target.startsWith(`${policy.directory}/`) || policy.shared.includes(target);
+
+        expect(allowed, `${file} → ${specifier}`).toBe(true);
       }
     }
   });
+}

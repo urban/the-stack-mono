@@ -1,48 +1,36 @@
+import cloudflare from "@cloudflare/oxlint-config";
 import { recommended } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  extends: [recommended],
-  plugins: ["typescript", "unicorn", "oxc"],
-  jsPlugins: ["./tools/anti-slop/src/index.ts", "./tools/anti-slop/src/effect/index.ts"],
+  extends: [cloudflare, recommended],
   categories: { correctness: "error" },
-  options: { typeAware: true, typeCheck: true, denyWarnings: false },
-  env: { builtin: true, node: true, browser: true },
+  options: { ...cloudflare.options, typeCheck: true, denyWarnings: false },
+  env: cloudflare.env,
   ignorePatterns: [
-    "**/node_modules/**",
+    ...cloudflare.ignorePatterns,
     "**/dist/**",
     "coverage/**",
     "test-results/**",
     "playwright-report/**",
-    "tools/anti-slop/src/**",
     ".data/**",
   ],
+  overrides: [
+    {
+      files: [
+        "**/*.{test,spec,integration,e2e}.{ts,tsx,mts,cts}",
+        "**/__tests__/**/*.{ts,tsx,mts,cts}",
+      ],
+      rules: {
+        // Keep the existing type-safety checks in TypeScript tests.
+        "typescript/no-explicit-any": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-member-access": "error",
+      },
+    },
+  ],
   rules: {
-    "anti-slop/no-array-filter-map": "error",
-    "anti-slop/no-reduce-accumulator-copy": "error",
-    "anti-slop/no-chained-type-assertions": "error",
-    "anti-slop/no-conditional-empty-object-spread": "error",
-    "anti-slop/no-known-value-widening": "error",
-    "anti-slop/no-module-mocking": "error",
-    "anti-slop/no-object-parameters": "error",
-    "anti-slop/no-reflect-apply": "error",
-    "anti-slop/no-reflect-get": "error",
-    "anti-slop/no-runtime-typeof": "error",
-    "anti-slop/no-unsafe-dictionary-type": "error",
-    "anti-slop/no-shape-in-symbol-names": "error",
-    "anti-slop/no-unknown-parameters": "error",
-    "anti-slop/no-unknown-returns": "error",
-    "anti-slop/no-unknown-type-aliases": "error",
-    "anti-slop/no-widen-then-assert": "error",
-    "anti-slop/require-readable-spacing": "error",
-    "anti-slop/require-safety-comment-for-type-assertion": "error",
-    "anti-slop-effect/no-manual-effect-error-tag": "error",
-    "anti-slop-effect/no-manual-tag-comparison": "error",
-    "anti-slop-effect/no-manual-tagged-construction": "error",
-    "anti-slop-effect/no-service-constructor-imports": "error",
-    "anti-slop-effect/prefer-effect-match": "error",
-    "oxc/no-accumulating-spread": "error",
-
     "effecttsgo/unsafe-effect-type-assertion": "error",
     "effecttsgo/any-unknown-in-error-context": "error",
     "effecttsgo/promise-in-effect-success": "error",
@@ -58,17 +46,21 @@ export default defineConfig({
     "effecttsgo/leaking-requirements": "warn",
     "effecttsgo/strict-effect-provide": "warn",
 
-    "typescript/no-floating-promises": "error",
-    "typescript/no-misused-promises": "error",
-    "typescript/await-thenable": "error",
-    "typescript/no-unsafe-assignment": "error",
-    "typescript/no-unsafe-argument": "error",
-    "typescript/no-unsafe-call": "error",
-    "typescript/no-unsafe-member-access": "error",
-    "typescript/no-unsafe-return": "error",
-    "typescript/no-unnecessary-type-assertion": "error",
-    "typescript/no-explicit-any": "error",
-    eqeqeq: "error",
-    "prefer-const": "error",
+    "typescript/await-thenable": ["error", { allowMixedPromiseArrays: false }],
+    "vitest/expect-expect": [
+      "error",
+      {
+        additionalTestBlockFunctions: ["it.effect"],
+        assertFunctionNames: [
+          "expect",
+          "expectTypeOf",
+          "assert",
+          "assertType",
+          "scene.expect",
+          "play.expect",
+        ],
+      },
+    ],
+    "vitest/no-standalone-expect": ["error", { additionalTestBlockFunctions: ["it.effect"] }],
   },
 });

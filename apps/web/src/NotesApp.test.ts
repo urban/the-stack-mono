@@ -3,7 +3,7 @@ import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Story, TestHost } from "effect/ui/testing";
 import { expect, test } from "vitest";
-import { Caller, NotesStore } from "@stack/core/contract";
+import type { Caller, NotesStore } from "@stack/core/contract";
 import { createNote, listNotes, renameNote } from "@stack/core";
 import { notesTestLayer } from "@stack/core/testing";
 import { AppLayers, Create, Message, NotesApp } from "./NotesApp.ts";

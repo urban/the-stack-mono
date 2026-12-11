@@ -1,12 +1,6 @@
 import { Effect, Layer } from "effect";
-import {
-  Caller,
-  NoteNotFound,
-  NotesStore,
-  RevisionConflict,
-  StorageFailure,
-  type Note,
-} from "./contract.ts";
+import { Caller, NoteNotFound, NotesStore, RevisionConflict, StorageFailure } from "./contract.ts";
+import type { Note } from "./contract.ts";
 
 export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
   Layer.suspend(() => {
@@ -20,8 +14,9 @@ export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
           list: Effect.sync(() => Array.from(notes.values())),
           create: (id, title) =>
             Effect.suspend(() => {
-              if (notes.has(id))
+              if (notes.has(id)) {
                 return Effect.fail(new StorageFailure({ message: "Identity already exists." }));
+              }
               const note = { id, title, revision: 1 };
               notes.set(id, note);
 
@@ -31,10 +26,13 @@ export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
             Effect.gen(function* () {
               const current = notes.get(id);
 
-              if (!current) return yield* Effect.fail(new NoteNotFound({ id }));
+              if (!current) {
+                return yield* Effect.fail(new NoteNotFound({ id }));
+              }
 
-              if (current.revision !== revision)
+              if (current.revision !== revision) {
                 return yield* Effect.fail(new RevisionConflict({ current }));
+              }
               const note = { id, title, revision: revision + 1 };
               notes.set(id, note);
 

@@ -1,4 +1,5 @@
-import { Context, Schema, type Effect } from "effect";
+import { Context, Schema } from "effect";
+import type { Effect } from "effect";
 
 export const Note = Schema.Struct({
   id: Schema.String,

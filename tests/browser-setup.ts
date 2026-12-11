@@ -13,7 +13,9 @@ export default async function setup() {
     response.end("{}");
   });
 
-  await new Promise<void>((resolve) => collector.listen(44320, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    collector.listen(44_320, "127.0.0.1", resolve);
+  });
 
   const child = spawn(process.execPath, ["--experimental-strip-types", "apps/server/src/main.ts"], {
     env: {
@@ -32,30 +34,39 @@ export default async function setup() {
 
   const stop = async () => {
     if (child.exitCode === null) {
-      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      const exited = new Promise<void>((resolve) => {
+        child.once("exit", () => resolve());
+      });
       child.kill("SIGTERM");
       await exited;
     }
 
-    await new Promise<void>((resolve) => collector.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+      collector.close(() => resolve());
+    });
     rmSync(directory, { recursive: true, force: true });
   };
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const deadline = Date.now() + 15000;
+      const deadline = Date.now() + 15_000;
 
       const poll = () => {
         void fetch("http://127.0.0.1:44319/health").then((response) => {
-          if (response.ok) resolve();
-          else retry();
+          if (response.ok) {
+            resolve();
+          } else {
+            retry();
+          }
         }, retry);
       };
 
       const retry = () => {
-        if (Date.now() > deadline || child.exitCode !== null)
+        if (Date.now() > deadline || child.exitCode !== null) {
           reject(new Error(`Server did not become ready: ${output}`));
-        else setTimeout(poll, 100);
+        } else {
+          setTimeout(poll, 100);
+        }
       };
 
       poll();

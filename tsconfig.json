@@ -15,9 +15,8 @@
     "packages/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",
-    "tools/anti-slop/tests/**/*.ts",
     "*.config.ts",
     "tools/*.ts"
   ],
-  "exclude": ["**/node_modules", "**/dist", "tools/anti-slop/src"]
+  "exclude": ["**/node_modules", "**/dist"]
 }

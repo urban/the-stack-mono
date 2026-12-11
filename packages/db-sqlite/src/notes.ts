@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
-import { SqlClient, type Statement } from "effect/sql";
-import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import * as SqliteMigrator from "@effect/sql-sqlite-node/SqliteMigrator";
+import { SqlClient } from "effect/sql";
+import type { Statement } from "effect/sql";
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node";
 import {
   Note,
   NoteNotFound,
@@ -13,14 +13,13 @@ import { migrations } from "./migrations.ts";
 
 const failure = () => new StorageFailure({ message: "The local database operation failed." });
 const decode = Schema.decodeUnknownEffect(Schema.Array(Note));
+const rows = (statement: Statement.Statement<Note>) =>
+  statement.pipe(Effect.flatMap(decode), Effect.mapError(failure));
 
 const StoreLive = Layer.effect(
   NotesStore,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-
-    const rows = (statement: Statement.Statement<Note>) =>
-      statement.pipe(Effect.flatMap(decode), Effect.mapError(failure));
 
     return NotesStore.of({
       list: rows(sql<Note>`SELECT id, title, revision FROM notes ORDER BY rowid`).pipe(
@@ -49,10 +48,13 @@ const StoreLive = Layer.effect(
                 sql<Note>`SELECT id, title, revision FROM notes WHERE id = ${id}`,
               ))[0];
 
-              if (!current) return yield* Effect.fail(new NoteNotFound({ id }));
+              if (!current) {
+                return yield* Effect.fail(new NoteNotFound({ id }));
+              }
 
-              if (current.revision !== revision)
+              if (current.revision !== revision) {
                 return yield* Effect.fail(new RevisionConflict({ current }));
+              }
               yield* sql`UPDATE notes SET title = ${title}, revision = revision + 1 WHERE id = ${id} AND revision = ${revision}`.pipe(
                 Effect.mapError(failure),
               );

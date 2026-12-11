@@ -7,15 +7,10 @@ export default defineConfig({
       {
         test: {
           name: "node",
-          include: [
-            "packages/**/*.test.ts",
-            "apps/web/src/**/*.test.ts",
-            "tools/anti-slop/tests/**/*.test.ts",
-            "tests/**/*.test.ts",
-          ],
+          include: ["packages/**/*.test.ts", "apps/web/src/**/*.test.ts", "tests/**/*.test.ts"],
           exclude: ["tests/**/*.browser.test.ts"],
-          testTimeout: 20000,
-          hookTimeout: 20000,
+          testTimeout: 20_000,
+          hookTimeout: 20_000,
         },
       },
       {

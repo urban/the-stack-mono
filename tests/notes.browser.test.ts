@@ -28,7 +28,9 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
       const notes = yield* client.list;
       const note = notes.find((item) => item.title === "Browser renamed");
 
-      if (!note) return yield* Effect.die("Browser note missing");
+      if (!note) {
+        return yield* Effect.die("Browser note missing");
+      }
       const remote = yield* client.rename({ ...note, title: "Changed outside this editor" });
       expect(remote.revision).toBe(3);
       yield* Effect.promise(async () => {

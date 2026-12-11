@@ -14,20 +14,25 @@ const children = [
 let stopping = false;
 
 const stop = () => {
-  if (stopping) return;
+  if (stopping) {
+    return;
+  }
   stopping = true;
 
-  for (const child of children) child.kill("SIGTERM");
+  for (const child of children) {
+    child.kill("SIGTERM");
+  }
 };
 
 process.on("SIGINT", stop);
 
 process.on("SIGTERM", stop);
 
-for (const child of children)
+for (const child of children) {
   child.on("exit", (code) => {
     if (!stopping) {
       process.exitCode = code ?? 1;
       stop();
     }
   });
+}

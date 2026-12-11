@@ -10,7 +10,7 @@
     "notes": "node --experimental-strip-types apps/cli/src/main.ts",
     "format": "oxfmt --write .",
     "lint": "TSRS_FAST=1 effect-tsgo --tsrs-lint=7.1.0-beta.tsrs6 oxlint --type-aware --fix . && pnpm format",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json && tsrs --noEmit --fast -p tools/anti-slop/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "test": "pnpm build && vitest run",
     "check": "pnpm format && pnpm lint && pnpm typecheck && pnpm test",
     "prepare": "lefthook install"
@@ -21,10 +21,10 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
     "@effect/tsgo": "0.74.2",
     "@effect/ui-devtools": "4.2.1",
     "@effect/vitest": "4.2.1",
-    "@oxlint/plugins": "1.95.0",
     "@stack/core": "workspace:*",
     "@types/node": "26.6.6",
     "@vitest/browser-playwright": "5.1.0",

@@ -31,7 +31,7 @@ const TraceBatch = Schema.Struct({
 
 export const collectTraces = async () => {
   const batches: Array<typeof TraceBatch.Type> = [];
-  const errors: string[] = [];
+  const errors: Array<string> = [];
   const decode = Schema.decodeUnknownSync(Schema.fromJsonString(TraceBatch));
 
   const server = createServer((request, response) => {
@@ -58,15 +58,17 @@ export const collectTraces = async () => {
   });
   const address = server.address();
 
-  if (!address || Predicate.isString(address)) throw new Error("Collector has no TCP port");
+  if (!address || Predicate.isString(address)) {
+    throw new Error("Collector has no TCP port");
+  }
 
   return {
     batches,
     errors,
     url: `http://127.0.0.1:${address.port}/v1/traces`,
     close: () =>
-      new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      ),
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
   };
 };

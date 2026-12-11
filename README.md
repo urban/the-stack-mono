@@ -1,6 +1,6 @@
 # The Stack Mono
 
-A runnable, local-first Effect reference: create, list, and rename notes from an Effect UI browser app and an Effect CLI. Both invoke the same core operations against SQLite. A stale revision returns a typed conflict; the editor preserves the draft. The canonical anti-slop implementation and working verification gate live here.
+A runnable, local-first Effect reference: create, list, and rename notes from an Effect UI browser app and an Effect CLI. Both invoke the same core operations against SQLite. A stale revision returns a typed conflict; the editor preserves the draft. The root verification gate uses Cloudflare's shared Oxlint preset and Effect diagnostics.
 
 ## Run
 
@@ -41,7 +41,6 @@ the-stack-mono/
     core/          Domain rules, operations, capability contracts, safe RPC declarations
     db-sqlite/     SQLite implementation, migrations, transactions, row decoding
   tools/
-    anti-slop/     Canonical lint source, licenses, provenance, rule scenarios
     telemetry.ts   Shared native Effect OTLP layer, selected by hosts
   tests/           Browser, cross-interface, dependency, and telemetry checks
 ```
@@ -65,7 +64,7 @@ SQLite's scoped client serializes transactions on its connection. Its busy timeo
 
 ## Fast feedback
 
-`pnpm check` formats, runs type-aware lint with Effect diagnostics and anti-slop, checks strict application and vendor types, builds the web app, and runs all tests. The pre-commit hook runs that same gate; review any automatic formatting/fixes before committing.
+`pnpm check` formats, runs type-aware lint with the Cloudflare preset and Effect diagnostics, checks strict application types, builds the web app, and runs all tests. The pre-commit hook runs that same gate; review any automatic formatting/fixes before committing.
 
 | Check                 | Evidence                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -76,7 +75,6 @@ SQLite's scoped client serializes transactions on its connection. Its busy timeo
 | SQLite                | Real file migrations, stale revisions, audit-trigger failure rollback, close and reopen.                                                                           |
 | RPC + CLI + telemetry | Two real hosts share one database; RPC serializes a conflict; native OTLP emits spans from both hosts, including failed operations and parent-child relationships. |
 | Chromium              | Actual UI → RPC → core → SQLite, including rename conflict, preserved draft, retry and refresh.                                                                    |
-| Anti-slop             | Each of 23 enabled custom rules rejects an invalid fixture and accepts corrected source using actual Oxlint.                                                       |
 
 For a narrower loop use `pnpm exec vitest run --project node`, `pnpm exec vitest run --project browser`, `pnpm typecheck`, or `pnpm lint`. Browser tests use temporary files and loopback ports **44319–44320**; leave those ports free. Playwright browsers are installed separately from package installation.
 
@@ -107,6 +105,6 @@ See [the verification record](VERIFICATION.md) for the tested checkout and Maple
 
 ## Pins and provenance
 
-The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.74.2**, TSRS **7.1.0-beta.tsrs6**, TypeScript **7.0.2**, Oxlint/`@oxlint/plugins` **1.95.0**, and Oxfmt **0.79.0**. The beta TSRS pin is an explicit compatibility exception for Effect's patched type-aware lint runner; do not substitute stock Oxlint for `pnpm lint` or silently change checkers. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
+The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.74.2**, TSRS **7.1.0-beta.tsrs6**, TypeScript **7.0.2**, Oxlint **1.95.0**, `@cloudflare/oxlint-config` **0.2.0**, and Oxfmt **0.79.0**. The beta TSRS pin is an explicit compatibility exception for Effect's patched type-aware lint runner; do not substitute stock Oxlint for `pnpm lint` or silently change checkers. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
 
-See [anti-slop provenance](tools/anti-slop/UPSTREAM.md), [integration record](tools/anti-slop/INTEGRATION.md), and the upstream MIT licenses. Vendored production source is preserved byte-for-byte. The original source record describes its historical integration; this repository's tested dependencies and canonical configuration are recorded separately. The documentation repository owns architectural policy; this repository owns runnable setup, pins, code, and verification.
+The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
