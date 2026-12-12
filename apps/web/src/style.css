@@ -60,20 +60,64 @@ input {
   min-width: 0;
   width: 100%;
 }
-button {
-  font: inherit;
-  color: white;
-  background: #275743;
-  border: 1px solid #275743;
+.stack-button {
+  --button-ink: #fff;
+  --button-fill: #275743;
+  --button-border: transparent;
+  --button-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-block-size: var(--button-height);
+  max-inline-size: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--button-border);
   border-radius: 3px;
-  padding: 10px 16px;
+  color: var(--button-ink);
+  background: var(--button-fill);
+  font: inherit;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
-button:disabled {
+.stack-button--secondary {
+  --button-ink: #21302b;
+  --button-fill: #e5eee7;
+}
+.stack-button--tertiary {
+  --button-ink: #275743;
+  --button-fill: transparent;
+}
+.stack-button--accent {
+  --button-ink: #392a14;
+  --button-fill: #efcc83;
+}
+.stack-button--outline {
+  --button-ink: #275743;
+  --button-fill: transparent;
+  --button-border: #719182;
+}
+.stack-button[data-icon-only] {
+  flex: 0 0 auto;
+  inline-size: var(--button-height);
+  padding-inline: 0;
+}
+.stack-button:hover:enabled {
+  background: color-mix(in srgb, var(--button-fill), var(--button-ink) 12%);
+}
+.stack-button:active:enabled {
+  background: color-mix(in srgb, var(--button-fill), var(--button-ink) 22%);
+}
+.stack-button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-button:focus-visible,
+.stack-button[aria-busy="true"] {
+  opacity: 0.8;
+  cursor: progress;
+}
+.stack-button:focus-visible,
 input:focus-visible {
   outline: 3px solid #d7a953;
   outline-offset: 3px;
@@ -95,11 +139,8 @@ li {
   gap: 12px;
   margin: 12px 0;
 }
-li button {
-  background: #eef3ee;
-  color: #21302b;
-  text-align: left;
-  overflow-wrap: anywhere;
+li .stack-button {
+  text-align: start;
 }
 small {
   white-space: nowrap;

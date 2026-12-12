@@ -1,0 +1,36 @@
+.button-matrix {
+  overflow-x: auto;
+}
+.button-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+.button-matrix th,
+.button-matrix td {
+  border-bottom: 1px solid #cdd5cf;
+  padding: 10px;
+  text-align: start;
+  white-space: nowrap;
+}
+.button-matrix th[scope="row"] {
+  text-transform: capitalize;
+}
+.gallery-plus {
+  font-size: 1.25em;
+  line-height: 1;
+}
+.button-gallery-examples,
+.button-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+}
+.button-gallery-examples > div {
+  padding: 12px;
+  border: 1px solid #cdd5cf;
+}
+.button-narrow {
+  inline-size: 160px;
+}

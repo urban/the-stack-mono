@@ -2,9 +2,9 @@ import { Effect, Layer, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
 import { Note } from "@stack/core/contract";
 import { NotesClient } from "./client.ts";
+import { Button } from "./components/Button.ts";
 
 const NotesTag = Query.Tag("notes");
 
@@ -177,7 +177,7 @@ export const NotesApp = Html.component({
             draft: message.note.title,
             createTitle: "",
             phase: "editing",
-            notice: "Saved to SQLite.",
+            notice: "Note saved.",
           }),
     Conflicted: ($, message) =>
       $.model.selected?.id !== message.current.id
@@ -233,8 +233,10 @@ export const NotesApp = Html.component({
             .value(model.createTitle)
             .on("input", (event) => Message.ChangedCreate({ title: event.value })),
           Button(h, {
+            variant: "primary",
             onPress: Message.SubmittedCreate(),
-            props: { disabled: busy(model.phase) || model.createTitle.trim().length === 0 },
+            disabled: busy(model.phase) || model.createTitle.trim().length === 0,
+            busy: model.phase === "creating",
           }).children("Create note"),
         ),
       ),
@@ -242,8 +244,10 @@ export const NotesApp = Html.component({
         h.section.attr("aria-label", "Your notes").children(
           h.h2("Your notes"),
           Button(h, {
+            variant: "outline",
             onPress: Message.RequestedRefresh(),
-            props: { disabled: busy(model.phase) && model.phase !== "uncertain" },
+            disabled: busy(model.phase) && model.phase !== "uncertain",
+            busy: model.phase === "refreshing",
           }).children("Refresh"),
           AsyncResult.match(h.queries.notes, {
             onInitial: () => h.p("Loading notes…"),
@@ -256,8 +260,9 @@ export const NotesApp = Html.component({
                     result.value.map((note) =>
                       h.li.key(note.id).children(
                         Button(h, {
+                          variant: "secondary",
                           onPress: Message.Selected({ note }),
-                          props: { disabled: busy(model.phase) },
+                          disabled: busy(model.phase),
                         }).children(note.title),
                         h.small(`Revision ${note.revision}`),
                       ),
@@ -277,8 +282,10 @@ export const NotesApp = Html.component({
                   .value(model.draft)
                   .on("input", (event) => Message.ChangedDraft({ title: event.value })),
                 Button(h, {
+                  variant: "primary",
                   onPress: Message.SubmittedRename(),
-                  props: { disabled: busy(model.phase) || model.draft.trim().length === 0 },
+                  disabled: busy(model.phase) || model.draft.trim().length === 0,
+                  busy: model.phase === "saving",
                 }).children("Save title"),
               )
             : h.p("Select a note to edit its title."),

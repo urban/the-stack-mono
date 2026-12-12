@@ -14,6 +14,7 @@ export default defineConfig({
         },
       },
       {
+        optimizeDeps: { include: ["effect/ui/html/testing", "effect/ui/testing"] },
         server: { proxy: { "/rpc": "http://127.0.0.1:44319" } },
         test: {
           name: "browser",

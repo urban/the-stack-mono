@@ -80,6 +80,45 @@ For a narrower loop use `pnpm exec vitest run --project node`, `pnpm exec vitest
 
 The Effect UI inspector appears as a corner button during `pnpm dev`. It shows messages, Model changes, Commands, queries, and causal chains. Its local agent endpoint is **http://127.0.0.1:4775/mcp**; dispatch is disabled. Production builds do not include this development plugin.
 
+## UI workbench
+
+Run `pnpm --filter @stack/web dev` from the repository root and open the
+[workbench index](http://127.0.0.1:4324/__workbench/). The frontend runs on its
+own and the cases use in-memory data. Reload the case to reset its state.
+
+| Case                                                                                    | What to try                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Button matrix](http://127.0.0.1:4324/__workbench/ButtonGallery/matrix)                 | Compare the shared button variants, label and icon combinations, disabled and busy states, and narrow layouts. Use Tab, Enter, Space, and the pointer. The toolbar buttons share a 44 px target height. |
+| [Empty notes](http://127.0.0.1:4324/__workbench/StackNotes/empty)                       | Start with an empty workspace. Create, rename, or refresh notes through the real UI and Commands.                                                                                                       |
+| [Editing a note](http://127.0.0.1:4324/__workbench/StackNotes/editing)                  | Start with Roadmap selected and edit its title.                                                                                                                                                         |
+| [Rename conflict](http://127.0.0.1:4324/__workbench/StackNotes/rename-conflict)         | Save the prefilled draft. Check that the draft survives and the editor advances to the current revision, then save again.                                                                               |
+| [Drawer loading](http://127.0.0.1:4324/__workbench/NoteDrawer/loading)                  | Inspect the open drawer while its request is held pending.                                                                                                                                              |
+| [Open and load](http://127.0.0.1:4324/__workbench/NoteDrawer/open-and-load)             | Select Roadmap, then choose **Release response** in the drawer to see the content enter.                                                                                                                |
+| [Close while loading](http://127.0.0.1:4324/__workbench/NoteDrawer/close-while-loading) | Select Roadmap, press Escape, and release the response. Check the exit, focus return, and that the drawer stays closed.                                                                                 |
+| [Drawer error and retry](http://127.0.0.1:4324/__workbench/NoteDrawer/error-and-retry)  | Start from a failed load and choose **Retry** to recover.                                                                                                                                               |
+
+Put `*.cases.ts` files beside the components or features they exercise. Each
+`Case.make` key gives you a URL under `/__workbench/<ComponentName>/<case-key>`.
+Render the shared controls and use the app's styles so a design change carries
+through to the app. Use typed startup Messages for states you want to reach
+through the real update path. A fixture Layer gives Commands and Query a known
+dataset or a controllable response. The drawer is a workbench vignette built
+with Effect UI Kit's Dialog and the Notes client contract.
+
+When handing a change to an agent, give the **case URL, actions, expected
+result, and evidence to return**. For visual changes, include the viewport or
+state and ask for screenshots of the affected examples. For motion or focus,
+ask for a real-browser check or recording. The Effect UI inspector can show
+the Messages, Model changes, and Command outcomes along the way. Use
+`HtmlPlay.fromCase` for a repeatable behavior check, as in
+[the Notes tests](apps/web/src/NotesApp.test.ts).
+
+For example, open **Close while loading**, select Roadmap, and press Escape.
+Wait for the panel to slide out, then release the response. Focus should return
+to Roadmap when the drawer closes, and the late response should leave it
+closed. Ask the agent to verify the sequence in Chromium and attach a short
+recording.
+
 ## Package versioning
 
 Use [Changesets](.changeset/README.md) to record version bumps and generate changelogs for the private workspace packages.

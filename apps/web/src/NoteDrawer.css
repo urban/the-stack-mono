@@ -1,0 +1,80 @@
+.drawer-actions,
+.drawer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.drawer-heading {
+  justify-content: space-between;
+  border-bottom: 1px solid #cdd5cf;
+}
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #14231e80;
+  transition: opacity 220ms ease;
+}
+.drawer-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.drawer-panel {
+  box-sizing: border-box;
+  inline-size: min(100%, 420px);
+  padding: 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: #21302b;
+  box-shadow: -12px 0 40px #172d2a2b;
+  pointer-events: auto;
+  transition:
+    translate 220ms ease,
+    opacity 220ms ease;
+}
+.drawer-panel[data-starting-style],
+.drawer-panel[data-ending-style] {
+  translate: 100%;
+  opacity: 0;
+}
+.drawer-panel[data-ending-style] {
+  pointer-events: none;
+}
+.drawer-backdrop[data-starting-style],
+.drawer-backdrop[data-ending-style] {
+  opacity: 0;
+}
+.drawer-skeleton {
+  block-size: 54px;
+  margin: 0 0 18px;
+  border-radius: 3px;
+  background:
+    linear-gradient(#e5eee7 0 0) 0 0 / 72% 16px no-repeat,
+    linear-gradient(#eff3ef 0 0) 0 28px / 45% 12px no-repeat;
+}
+.drawer-note {
+  animation: drawer-note-appear 180ms ease-out both;
+}
+@keyframes drawer-note-appear {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-panel,
+  .drawer-backdrop {
+    transition: none;
+  }
+  .drawer-note {
+    animation: none;
+  }
+}

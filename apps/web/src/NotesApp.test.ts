@@ -1,13 +1,9 @@
-import { Effect, Layer } from "effect";
-import { Component } from "effect/ui";
+import { Effect } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Story, TestHost } from "effect/ui/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
 import { expect, test } from "vitest";
-import type { Caller, NotesStore } from "@stack/core/contract";
-import { createNote, listNotes, renameNote } from "@stack/core";
-import { notesTestLayer } from "@stack/core/testing";
-import { AppLayers, Create, Message, NotesApp } from "./NotesApp.ts";
-import { NotesClient } from "./client.ts";
+import { notesCases } from "./NotesApp.cases.ts";
+import { Create, Message, NotesApp } from "./NotesApp.ts";
 
 const props = {};
 
@@ -51,34 +47,27 @@ test("Scene derives create eligibility from the Model", () =>
     scene.loaded("notes", [{ id: "scene", title: "A note", revision: 1 }]);
   }).pipe(Effect.scoped, Effect.runPromise));
 
-const ClientTest = Layer.effect(
-  NotesClient,
+test("Play creates and renames a note from the empty workbench case", () =>
   Effect.gen(function* () {
-    const context = yield* Effect.context<Caller | NotesStore>();
-
-    return NotesClient.of({
-      list: listNotes.pipe(Effect.provide(context)),
-      create: (title) => createNote("play-note", title).pipe(Effect.provide(context)),
-      rename: (note) =>
-        renameNote(note.id, note.revision, note.title).pipe(Effect.provide(context)),
-    });
-  }),
-).pipe(Layer.provide(notesTestLayer()));
-
-test("Play executes real Commands through controlled production contracts", () =>
-  Effect.gen(function* () {
-    const app = NotesApp.pipe(Component.provide(AppLayers));
-    const play = yield* HtmlPlay.make(app, props);
+    const play = yield* HtmlPlay.fromCase(notesCases.empty);
     yield* play.type(HtmlLocator.label("Note title"), "Play note");
     yield* play.click(HtmlLocator.role("button", { name: "Create note" }));
-    yield* play.expect(HtmlLocator.role("status")).toHaveText("Saved to SQLite.");
+    yield* play.expect(HtmlLocator.role("status")).toHaveText("Note saved.");
     yield* play.type(HtmlLocator.label("Rename title"), "Renamed in Play");
     yield* play.click(HtmlLocator.role("button", { name: "Save title" }));
     yield* play
       .expect(HtmlLocator.role("button", { name: "Renamed in Play" }))
       .toHaveText("Renamed in Play");
-  }).pipe(
-    Effect.provide(ClientTest.pipe(Layer.provideMerge(TestHost.layer()))),
-    Effect.scoped,
-    Effect.runPromise,
-  ));
+  }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
+
+test("Play preserves the draft on a fixture conflict and saves it on retry", () =>
+  Effect.gen(function* () {
+    const play = yield* HtmlPlay.fromCase(notesCases["rename-conflict"]);
+    const save = HtmlLocator.role("button", { name: "Save title" });
+    yield* play.click(save);
+    yield* play.expect(HtmlLocator.label("Rename title")).toHaveValue("My roadmap draft");
+    yield* play.expect(Locator.text("Editing revision 2")).toExist();
+    yield* play.click(save);
+    yield* play.expect(Locator.text("Editing revision 3")).toExist();
+    yield* play.expect(HtmlLocator.role("button", { name: "My roadmap draft" })).toExist();
+  }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));

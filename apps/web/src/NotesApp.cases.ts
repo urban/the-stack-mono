@@ -1,0 +1,24 @@
+import { Layer } from "effect";
+import { Case } from "effect/ui/testing";
+import { AppLayers, Message, NotesApp } from "./NotesApp.ts";
+import { notesFixtureLayer } from "./notesFixture.ts";
+
+const roadmap = { id: "roadmap", title: "Roadmap", revision: 1 };
+const currentRoadmap = { ...roadmap, title: "Roadmap from another editor", revision: 2 };
+
+export const notesCases = Case.make(NotesApp, {
+  empty: { props: {}, layer: AppLayers.pipe(Layer.provide(notesFixtureLayer())) },
+  editing: {
+    props: {},
+    messages: [Message.Selected({ note: roadmap })],
+    layer: AppLayers.pipe(Layer.provide(notesFixtureLayer([roadmap]))),
+  },
+  "rename-conflict": {
+    props: {},
+    messages: [
+      Message.Selected({ note: roadmap }),
+      Message.ChangedDraft({ title: "My roadmap draft" }),
+    ],
+    layer: AppLayers.pipe(Layer.provide(notesFixtureLayer([currentRoadmap]))),
+  },
+});
