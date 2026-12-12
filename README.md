@@ -80,6 +80,10 @@ For a narrower loop use `pnpm exec vitest run --project node`, `pnpm exec vitest
 
 The Effect UI inspector appears as a corner button during `pnpm dev`. It shows messages, Model changes, Commands, queries, and causal chains. Its local agent endpoint is **http://127.0.0.1:4775/mcp**; dispatch is disabled. Production builds do not include this development plugin.
 
+## Package versioning
+
+Use [Changesets](.changeset/README.md) to record version bumps and generate changelogs for the private workspace packages.
+
 ## Inspect backend traces
 
 Hosts use Effect's native OTLP/HTTP JSON exporter. The default endpoint is **http://127.0.0.1:4318/v1/traces**. Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to a full traces URL to change it; this example does not read the generic OTLP endpoint or protocol variables. No hosted account or Maple SDK is required.
