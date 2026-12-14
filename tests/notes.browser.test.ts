@@ -31,16 +31,14 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
       if (!note) {
         return yield* Effect.die("Browser note missing");
       }
+      const conflictWarning =
+        "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.";
       const remote = yield* client.rename({ ...note, title: "Changed outside this editor" });
       expect(remote.revision).toBe(3);
       yield* Effect.promise(async () => {
         await page.getByLabelText("Rename title").fill("My preserved draft");
         await page.getByRole("button", { name: "Save title", exact: true }).click();
-        await expect
-          .element(page.getByRole("status"))
-          .toHaveTextContent(
-            "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.",
-          );
+        await expect.element(page.getByRole("status")).toHaveTextContent(conflictWarning);
         await expect.element(page.getByLabelText("Rename title")).toHaveValue("My preserved draft");
         await expect.element(page.getByText("Editing revision 3", { exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Save title", exact: true }).click();
@@ -54,6 +52,26 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
             "Refreshed. Inspect the authoritative notes before repeating an uncertain write.",
           );
         await expect.element(page.getByText("Editing revision 4", { exact: true })).toBeVisible();
+      });
+      const latest = yield* client.rename({ ...remote, revision: 4, title: "Latest title" });
+      const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+      const editor = page.getByLabelText("Rename title");
+      yield* Effect.promise(async () => {
+        await refresh.click();
+        await expect.element(editor).toHaveValue("Latest title");
+        await editor.fill("Local draft");
+      });
+      yield* client.rename({ ...latest, title: "Concurrent title" });
+      yield* Effect.promise(async () => {
+        await refresh.click();
+        await expect.element(page.getByRole("status")).toHaveTextContent(conflictWarning);
+        await expect.element(editor).toHaveValue("Local draft");
+        await expect
+          .element(page.getByText("Draft based on revision 5", { exact: true }))
+          .toBeVisible();
+        await expect.element(page.getByText("Editing revision 6", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Save title", exact: true }).click();
+        await expect.element(page.getByText("Editing revision 7", { exact: true })).toBeVisible();
       });
     }).pipe(
       Effect.provide(notesHttpLayer(`${location.origin}/rpc`)),

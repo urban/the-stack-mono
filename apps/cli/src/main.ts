@@ -1,13 +1,10 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, Effect, Layer } from "effect";
+import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createNote, listNotes, renameNote } from "@stack/core";
-import { Caller } from "@stack/core/contract";
-import { sqliteLayer } from "@stack/db-sqlite";
-import { telemetryLayer } from "../../../tools/telemetry.ts";
+import { localServices } from "@stack/host";
+import manifest from "../package.json" with { type: "json" };
 
 const root = Command.make("notes");
 
@@ -34,28 +31,10 @@ const rename = Command.make(
     ),
 );
 
-const databasePath = resolve(process.env.NOTES_DB ?? ".data/notes.sqlite");
-
-mkdirSync(dirname(databasePath), { recursive: true });
-
-const telemetry =
-  process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? "http://127.0.0.1:4318/v1/traces";
-
 root.pipe(
   Command.withSubcommands([list, create, rename]),
-  Command.run({ version: "0.1.0" }),
-  Effect.provide(
-    Layer.merge(
-      sqliteLayer(databasePath).pipe(
-        Layer.provideMerge(
-          Layer.merge(
-            Layer.succeed(Caller, { source: "cli" }),
-            telemetryLayer("stack-cli", telemetry),
-          ),
-        ),
-      ),
-      NodeServices.layer,
-    ),
-  ),
+  Command.provide(() => localServices("cli", manifest.version)),
+  Command.run({ version: manifest.version }),
+  Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,
 );

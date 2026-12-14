@@ -6,7 +6,8 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { createNote, listNotes, renameNote } from "@stack/core";
 import { NotesRpc } from "@stack/core/protocol/rpc";
-import { localServices } from "./runtime.ts";
+import { localServices } from "@stack/host";
+import manifest from "../package.json" with { type: "json" };
 
 const Handlers = NotesRpc.toLayer({
   ListNotes: () => listNotes,
@@ -23,7 +24,7 @@ const Health = HttpRouter.add("GET", "/health", Effect.succeed(HttpServerRespons
 
 export const serverLayer = (databasePath: string, port: number, telemetryUrl: string) =>
   HttpRouter.serve(Layer.merge(RpcRoutes, Health)).pipe(
-    Layer.provide(localServices(databasePath, "web", telemetryUrl)),
+    Layer.provide(localServices("web", manifest.version, { databasePath, telemetryUrl })),
     Layer.provide(
       NodeHttpServer.layer(createServer, {
         host: "127.0.0.1",

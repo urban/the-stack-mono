@@ -6,6 +6,9 @@ import { Note } from "@stack/core/contract";
 import { NotesClient } from "./client.ts";
 import { Button } from "./components/Button.ts";
 
+const conflictNotice =
+  "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.";
+
 const NotesTag = Query.Tag("notes");
 
 export class AllNotes extends Query.Service<AllNotes>()("notes/AllNotes", {
@@ -42,6 +45,7 @@ export const Message = UiSchema.TaggedEnum({
 export const Model = Schema.Struct({
   createTitle: Schema.String,
   selected: Schema.NullOr(Note),
+  draftBaseRevision: Schema.NullOr(Schema.Number),
   draft: Schema.String,
   phase: Schema.Literals([
     "idle",
@@ -140,7 +144,14 @@ export const NotesApp = Html.component({
   message: Message,
   queries: { notes: { query: AllNotes, args: () => ({}) } },
 }).make({
-  init: () => ({ createTitle: "", selected: null, draft: "", phase: "idle", notice: "" }),
+  init: () => ({
+    createTitle: "",
+    selected: null,
+    draftBaseRevision: null,
+    draft: "",
+    phase: "idle",
+    notice: "",
+  }),
   update: {
     ChangedCreate: ($, message) =>
       busy($.model.phase) ? $.model : $.evolve({ createTitle: message.title }),
@@ -151,6 +162,7 @@ export const NotesApp = Html.component({
         ? $.model
         : $.evolve({
             selected: message.note,
+            draftBaseRevision: null,
             draft: message.note.title,
             phase: "editing",
             notice: "",
@@ -174,6 +186,7 @@ export const NotesApp = Html.component({
         ? $.model
         : $.evolve({
             selected: message.note,
+            draftBaseRevision: null,
             draft: message.note.title,
             createTitle: "",
             phase: "editing",
@@ -184,9 +197,9 @@ export const NotesApp = Html.component({
         ? $.model
         : $.evolve({
             selected: message.current,
+            draftBaseRevision: $.model.draftBaseRevision ?? $.model.selected.revision,
             phase: "conflict",
-            notice:
-              "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.",
+            notice: conflictNotice,
           }),
     Rejected: ($, message) => $.evolve({ phase: "failed", notice: message.reason }),
     RequestedRefresh: ($) =>
@@ -196,8 +209,24 @@ export const NotesApp = Html.component({
     Refreshed: ($, message) => {
       const selected = message.notes.find((note) => note.id === $.model.selected?.id) ?? null;
 
+      const previous = $.model.selected;
+      const dirty = previous !== null && $.model.draft !== previous.title;
+      if (selected && dirty && selected.title !== $.model.draft) {
+        const base = $.model.draftBaseRevision ?? previous.revision;
+        if (selected.revision !== base) {
+          return $.evolve({
+            selected,
+            draftBaseRevision: base,
+            phase: "conflict",
+            notice: conflictNotice,
+          });
+        }
+      }
+
       return $.evolve({
         selected,
+        draftBaseRevision: null,
+        draft: selected && dirty ? $.model.draft : (selected?.title ?? ""),
         phase: selected ? "editing" : "idle",
         notice: "Refreshed. Inspect the authoritative notes before repeating an uncertain write.",
       });
@@ -275,6 +304,9 @@ export const NotesApp = Html.component({
           model.selected
             ? h.form.on("submit", Message.SubmittedRename()).children(
                 h.p(`Editing revision ${model.selected.revision}`),
+                ...(model.draftBaseRevision === null
+                  ? []
+                  : [h.p(`Draft based on revision ${model.draftBaseRevision}`)]),
                 h.label.attr("for", "edit-title").children("Rename title"),
                 h.input
                   .attr("id", "edit-title")

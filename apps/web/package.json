@@ -11,5 +11,8 @@
     "@effect/ui-devtools": "4.2.1",
     "@stack/core": "workspace:*",
     "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@stack/host": "workspace:*"
   }
 }

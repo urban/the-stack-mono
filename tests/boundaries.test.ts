@@ -8,28 +8,28 @@ const files = (root: string): Array<string> =>
   );
 
 const policies = [
-  { directory: "packages/core", external: /^(?:effect(?:\/|$))/, shared: [] },
+  { directory: "packages/core", external: /^(?:effect(?:\/|$))/ },
   {
     directory: "packages/db-sqlite",
     external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$)|@effect\/sql-sqlite-node(?:\/|$))/,
-    shared: [],
   },
   {
     directory: "apps/web",
     external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$)|@effect\/ui-devtools(?:\/|$))/,
-    shared: [],
+  },
+  {
+    directory: "packages/host",
+    external: /^(?:effect(?:\/|$)|node:|@stack\/(?:core|db-sqlite)(?:\/|$))/,
   },
   {
     directory: "apps/server",
     external:
-      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|db-sqlite)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
-    shared: ["tools/telemetry.ts"],
+      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
   },
   {
     directory: "apps/cli",
     external:
-      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|db-sqlite)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
-    shared: ["tools/telemetry.ts"],
+      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
   },
 ];
 
@@ -59,7 +59,7 @@ for (const policy of policies) {
         const allowed =
           target === undefined
             ? policy.external.test(specifier)
-            : target.startsWith(`${policy.directory}/`) || policy.shared.includes(target);
+            : target.startsWith(`${policy.directory}/`);
 
         expect(allowed, `${file} → ${specifier}`).toBe(true);
       }

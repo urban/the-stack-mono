@@ -1,5 +1,8 @@
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import { defineConfig } from "vite";
+import { notesPort } from "@stack/host/port";
+
+const backend = `http://127.0.0.1:${notesPort()}`;
 
 export default defineConfig({
   plugins: [
@@ -14,6 +17,6 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 4324,
     strictPort: true,
-    proxy: { "/rpc": "http://127.0.0.1:4323", "/health": "http://127.0.0.1:4323" },
+    proxy: { "/rpc": backend, "/health": backend },
   },
 });

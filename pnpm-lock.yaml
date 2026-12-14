@@ -233,9 +233,9 @@ importers:
       '@stack/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@stack/db-sqlite':
+      '@stack/host':
         specifier: workspace:*
-        version: link:../../packages/db-sqlite
+        version: link:../../packages/host
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -248,9 +248,9 @@ importers:
       '@stack/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@stack/db-sqlite':
+      '@stack/host':
         specifier: workspace:*
-        version: link:../../packages/db-sqlite
+        version: link:../../packages/host
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -266,6 +266,10 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+    devDependencies:
+      '@stack/host':
+        specifier: workspace:*
+        version: link:../../packages/host
 
   packages/core:
     dependencies:
@@ -281,6 +285,18 @@ importers:
       '@stack/core':
         specifier: workspace:*
         version: link:../core
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+
+  packages/host:
+    dependencies:
+      '@stack/core':
+        specifier: workspace:*
+        version: link:../core
+      '@stack/db-sqlite':
+        specifier: workspace:*
+        version: link:../db-sqlite
       effect:
         specifier: 4.2.1
         version: 4.2.1

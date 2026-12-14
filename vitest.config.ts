@@ -8,7 +8,7 @@ export default defineConfig({
         test: {
           name: "node",
           include: ["packages/**/*.test.ts", "apps/web/src/**/*.test.ts", "tests/**/*.test.ts"],
-          exclude: ["tests/**/*.browser.test.ts"],
+          exclude: ["**/node_modules/**", "tests/**/*.browser.test.ts"],
           testTimeout: 20_000,
           hookTimeout: 20_000,
         },

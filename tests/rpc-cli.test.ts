@@ -1,14 +1,16 @@
 import { Effect, Layer, ManagedRuntime, Predicate } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { expect, test } from "vitest";
 import { NotesRpc } from "@stack/core/protocol/rpc";
 import { collectTraces } from "./trace-collector.ts";
+import cli from "../apps/cli/package.json" with { type: "json" };
+import backend from "../apps/server/package.json" with { type: "json" };
 import { serverLayer } from "../apps/server/src/server.ts";
 
 const freePort = () =>
@@ -86,14 +88,15 @@ test("RPC and CLI use the same operations and persisted data", async () => {
   expect(collector.errors).toEqual([]);
   const resources = collector.batches.flatMap((batch) => batch.resourceSpans);
 
-  const services = resources.flatMap((resource) =>
-    resource.resource.attributes
-      .filter((attribute) => attribute.key === "service.name")
-      .map((attribute) => attribute.value.stringValue),
+  const services = resources.map(({ resource }) =>
+    Object.fromEntries(resource.attributes.map(({ key, value }) => [key, value.stringValue])),
   );
-
-  expect(services).toContain("stack-server");
-  expect(services).toContain("stack-cli");
+  expect(services).toContainEqual(
+    expect.objectContaining({ "service.name": "stack-server", "service.version": backend.version }),
+  );
+  expect(services).toContainEqual(
+    expect.objectContaining({ "service.name": "stack-cli", "service.version": cli.version }),
+  );
 
   const spans = resources.flatMap((resource) =>
     resource.scopeSpans.flatMap((scope) => scope.spans),
@@ -111,4 +114,26 @@ test("RPC and CLI use the same operations and persisted data", async () => {
         span.spanId === databaseSpan.parentSpanId,
     ),
   ).toBe(true);
+});
+
+test("CLI information and parse errors leave the workspace untouched", () => {
+  const directory = mkdtempSync(join(tmpdir(), "stack-arguments-"));
+  const workspace = join(directory, "workspace");
+  try {
+    for (const { argument, status, output } of [
+      { argument: "--help", status: 0, output: "USAGE" },
+      { argument: "--version", status: 0, output: cli.version },
+      { argument: "rename", status: 1, output: "rename" },
+    ]) {
+      const result = spawnSync(process.execPath, ["apps/cli/src/main.ts", argument], {
+        env: { ...process.env, NOTES_DB: join(workspace, "notes.sqlite") },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(status);
+      expect(result.stdout + result.stderr).toContain(output);
+      expect(existsSync(workspace)).toBe(false);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

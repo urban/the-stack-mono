@@ -2,9 +2,11 @@
   "name": "the-stack-mono",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "node --experimental-strip-types scripts/dev.ts",
+    "workbench": "pnpm --filter @stack/web dev --open /__workbench/",
     "build": "pnpm --filter @stack/web build",
     "server": "node --experimental-strip-types apps/server/src/main.ts",
     "notes": "node --experimental-strip-types apps/cli/src/main.ts",

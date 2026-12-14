@@ -1,0 +1,15 @@
+{
+  "name": "@stack/host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/runtime.ts",
+    "./port": "./src/port.ts"
+  },
+  "dependencies": {
+    "@stack/core": "workspace:*",
+    "@stack/db-sqlite": "workspace:*",
+    "effect": "4.2.1"
+  }
+}
