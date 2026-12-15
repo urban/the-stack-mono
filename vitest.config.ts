@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 
+import { testDefaults } from "./tooling/defaults/vitest.ts";
+
 export default defineConfig({
   test: {
     projects: [
@@ -9,8 +11,7 @@ export default defineConfig({
           name: "node",
           include: ["packages/**/*.test.ts", "apps/web/src/**/*.test.ts", "tests/**/*.test.ts"],
           exclude: ["**/node_modules/**", "tests/**/*.browser.test.ts"],
-          testTimeout: 20_000,
-          hookTimeout: 20_000,
+          ...testDefaults,
         },
       },
       {

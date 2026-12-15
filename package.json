@@ -5,6 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "export:defaults": "node scripts/export-defaults.ts",
+    "test:defaults": "sh scripts/test-defaults.sh",
     "dev": "node --experimental-strip-types scripts/dev.ts",
     "workbench": "pnpm --filter @stack/web dev --open /__workbench/",
     "build": "pnpm --filter @stack/web build",

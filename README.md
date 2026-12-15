@@ -193,6 +193,16 @@ The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 
+### Reuse the tooling defaults
+
+The root configs consume [tooling/defaults](tooling/defaults) directly. From a clean Git checkout run `pnpm export:defaults ../stack-defaults` with a **new** destination. This produces a portable directory with the MIT license and `versions.json` recording the exact Git revision, Node, pnpm and external root dependency pins. This manifest is a compatibility reference. Install only the tools and providers your project uses and commit your own lockfile. Refresh by exporting a new directory, reviewing the diff and replacing the snapshot together.
+
+- Extend the exported `tsconfig.json`. Set local files, libraries and environment types in the consuming project.
+- Import the default exports from `oxlint.ts` and `oxfmt.ts` in the corresponding root configs. Follow this repo's wrappers to append local exclusions. Install `@cloudflare/oxlint-config`, `@effect/tsgo`, `oxlint`, `oxfmt`, `tsrs` and `typescript` at the recorded versions in that project. Keep its lint command aligned with the TSRS pin.
+- Spread `testDefaults` from `vitest.ts` into the Node project's Vitest `test` object. Keep browser settings, test selection, workspace paths, scripts and hooks local.
+
+After committing a tooling change, run `pnpm test:defaults` from a clean checkout. This separate integration check installs a temporary Node-only consumer outside Mono and exercises formatting, type-aware lint, strict type checking and Vitest. It requires package registry access or a populated cache.
+
 ## Package versioning
 
 Use [Changesets](.changeset/README.md) to record version bumps and generate changelogs for the private workspace packages.

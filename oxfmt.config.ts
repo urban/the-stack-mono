@@ -1,6 +1,7 @@
 import { defineConfig } from "oxfmt";
+import defaults from "./tooling/defaults/oxfmt.ts";
 
 export default defineConfig({
-  printWidth: 100,
-  ignorePatterns: ["**/node_modules/**", "**/dist/**", "pnpm-lock.yaml", ".data/**"],
+  ...defaults,
+  ignorePatterns: [...(defaults.ignorePatterns ?? []), ".data/**"],
 });
