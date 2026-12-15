@@ -13,12 +13,13 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
     await Effect.gen(function* () {
       yield* Layer.build(BrowserHost.mount(NotesApp, {}, container).pipe(Layer.provide(AppLayers)));
       yield* Effect.promise(async () => {
-        await page.getByLabelText("Note title", { exact: true }).fill("Browser note");
+        await page.getByLabelText("Note title", { exact: true }).fill("  Browser\nnote  ");
         await page.getByRole("button", { name: "Create note", exact: true }).click();
         await expect
           .element(page.getByRole("button", { name: "Browser note", exact: true }))
           .toBeVisible();
-        await page.getByLabelText("Rename title").fill("Browser renamed");
+        await expect.element(page.getByLabelText("Rename title")).toHaveValue("Browser\nnote");
+        await page.getByLabelText("Rename title").fill("Browser\nrenamed");
         await page.getByRole("button", { name: "Save title", exact: true }).click();
         await expect
           .element(page.getByRole("button", { name: "Browser renamed", exact: true }))
@@ -26,7 +27,7 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
       });
       const client = yield* NotesClient;
       const notes = yield* client.list;
-      const note = notes.find((item) => item.title === "Browser renamed");
+      const note = notes.find((item) => item.title === "Browser\nrenamed");
 
       if (!note) {
         return yield* Effect.die("Browser note missing");

@@ -52,7 +52,10 @@ label {
   font-size: 14px;
   font-weight: 600;
 }
-input {
+textarea {
+  resize: vertical;
+  field-sizing: content;
+  max-height: 10lh;
   font: inherit;
   padding: 12px;
   border: 1px solid #9ead9f;
@@ -118,7 +121,7 @@ input {
   cursor: progress;
 }
 .stack-button:focus-visible,
-input:focus-visible {
+textarea:focus-visible {
   outline: 3px solid #d7a953;
   outline-offset: 3px;
 }
@@ -140,6 +143,7 @@ li {
   margin: 12px 0;
 }
 li .stack-button {
+  white-space: pre-wrap;
   text-align: start;
 }
 small {

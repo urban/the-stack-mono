@@ -256,7 +256,8 @@ export const NotesApp = Html.component({
         h.h2("Create a note"),
         h.form.on("submit", Message.SubmittedCreate()).children(
           h.label.attr("for", "new-title").children("Note title"),
-          h.input
+          h.textarea
+            .attr("rows", "1")
             .attr("id", "new-title")
             .disabled(busy(model.phase))
             .value(model.createTitle)
@@ -308,7 +309,8 @@ export const NotesApp = Html.component({
                   ? []
                   : [h.p(`Draft based on revision ${model.draftBaseRevision}`)]),
                 h.label.attr("for", "edit-title").children("Rename title"),
-                h.input
+                h.textarea
+                  .attr("rows", "1")
                   .attr("id", "edit-title")
                   .disabled(busy(model.phase))
                   .value(model.draft)

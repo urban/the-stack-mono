@@ -15,6 +15,8 @@ pnpm dev
 
 Open [Notes](http://127.0.0.1:4324) and create a note. The server creates `.data/notes.sqlite` and runs migrations automatically. Ctrl-C stops the development servers.
 
+In either title field, Enter inserts a line break. To submit from the keyboard, press Tab to focus **Create note** or **Save title**, then press Enter.
+
 To explore the UI without running the backend, run `pnpm workbench` instead. If `pnpm dev` is already running, open the [workbench index](http://127.0.0.1:4324/__workbench/) directly.
 
 ![The Notes app with three notes and an unsaved title edit](docs/notes.png)
