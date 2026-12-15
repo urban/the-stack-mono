@@ -10,6 +10,6 @@
   "dependencies": {
     "@stack/core": "workspace:*",
     "@stack/db-sqlite": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "catalog:"
   }
 }

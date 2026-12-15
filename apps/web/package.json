@@ -8,11 +8,14 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@effect/ui-devtools": "4.2.1",
     "@stack/core": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "catalog:"
   },
   "devDependencies": {
-    "@stack/host": "workspace:*"
+    "@effect/platform-node": "catalog:",
+    "@effect/ui-devtools": "catalog:",
+    "@stack/host": "workspace:*",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -162,73 +162,123 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@changesets/cli':
+      specifier: 3.1.0
+      version: 3.1.0
+    '@cloudflare/oxlint-config':
+      specifier: 0.2.0
+      version: 0.2.0
+    '@effect/platform-node':
+      specifier: 4.2.1
+      version: 4.2.1
+    '@effect/sql-sqlite-node':
+      specifier: 4.2.1
+      version: 4.2.1
+    '@effect/tsgo':
+      specifier: 0.74.2
+      version: 0.74.2
+    '@effect/ui-devtools':
+      specifier: 4.2.1
+      version: 4.2.1
+    '@effect/vitest':
+      specifier: 4.2.1
+      version: 4.2.1
+    '@types/node':
+      specifier: 26.6.6
+      version: 26.6.6
+    '@vitest/browser-playwright':
+      specifier: 5.1.0
+      version: 5.1.0
+    effect:
+      specifier: 4.2.1
+      version: 4.2.1
+    lefthook:
+      specifier: 2.2.2
+      version: 2.2.2
+    oxfmt:
+      specifier: 0.79.0
+      version: 0.79.0
+    oxlint:
+      specifier: 1.95.0
+      version: 1.95.0
+    playwright:
+      specifier: 1.65.1
+      version: 1.65.1
+    tsrs:
+      specifier: 7.1.0-beta.tsrs6
+      version: 7.1.0-beta.tsrs6
+    typescript:
+      specifier: 7.0.2
+      version: 7.0.2
+    vite:
+      specifier: 8.3.7
+      version: 8.3.7
+    vitest:
+      specifier: 5.1.0
+      version: 5.1.0
+    yaml:
+      specifier: 2.9.1
+      version: 2.9.1
+
 importers:
 
   .:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@effect/sql-sqlite-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
     devDependencies:
       '@changesets/cli':
-        specifier: 3.1.0
+        specifier: 'catalog:'
         version: 3.1.0
       '@cloudflare/oxlint-config':
-        specifier: 0.2.0
+        specifier: 'catalog:'
         version: 0.2.0(oxlint@1.95.0)(tsrs@7.1.0-beta.tsrs6)
       '@effect/tsgo':
-        specifier: 0.74.2
+        specifier: 'catalog:'
         version: 0.74.2
-      '@effect/ui-devtools':
-        specifier: 4.2.1
-        version: 4.2.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.0)
       '@stack/core':
         specifier: workspace:*
         version: link:packages/core
       '@types/node':
-        specifier: 26.6.6
+        specifier: 'catalog:'
         version: 26.6.6
       '@vitest/browser-playwright':
-        specifier: 5.1.0
+        specifier: 'catalog:'
         version: 5.1.0(playwright@1.65.1)(vite@8.3.7(@types/node@26.6.6)(yaml@2.9.1))(vitest@5.1.0)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       lefthook:
-        specifier: 2.2.2
+        specifier: 'catalog:'
         version: 2.2.2
       oxfmt:
-        specifier: 0.79.0
+        specifier: 'catalog:'
         version: 0.79.0
       oxlint:
-        specifier: 1.95.0
+        specifier: 'catalog:'
         version: 1.95.0
       playwright:
-        specifier: 1.65.1
+        specifier: 'catalog:'
         version: 1.65.1
       tsrs:
-        specifier: 7.1.0-beta.tsrs6
+        specifier: 'catalog:'
         version: 7.1.0-beta.tsrs6
       typescript:
-        specifier: 7.0.2
+        specifier: 'catalog:'
         version: 7.0.2
       vite:
-        specifier: 8.3.7
+        specifier: 'catalog:'
         version: 8.3.7(@types/node@26.6.6)(yaml@2.9.1)
       vitest:
-        specifier: 5.1.0
+        specifier: 'catalog:'
         version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.7(@types/node@26.6.6)(yaml@2.9.1))
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   apps/cli:
     dependencies:
       '@effect/platform-node':
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@stack/core':
         specifier: workspace:*
@@ -237,13 +287,13 @@ importers:
         specifier: workspace:*
         version: link:../../packages/host
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
 
   apps/server:
     dependencies:
       '@effect/platform-node':
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@stack/core':
         specifier: workspace:*
@@ -252,42 +302,62 @@ importers:
         specifier: workspace:*
         version: link:../../packages/host
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
 
   apps/web:
     dependencies:
-      '@effect/ui-devtools':
-        specifier: 4.2.1
-        version: 4.2.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@stack/core':
         specifier: workspace:*
         version: link:../../packages/core
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
     devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@effect/ui-devtools':
+        specifier: 'catalog:'
+        version: 4.2.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@stack/host':
         specifier: workspace:*
         version: link:../../packages/host
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.7(@types/node@26.6.6)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.7(@types/node@26.6.6)(yaml@2.9.1))
 
   packages/core:
     dependencies:
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
+    devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.7(@types/node@26.6.6)(yaml@2.9.1))
 
   packages/db-sqlite:
     dependencies:
       '@effect/sql-sqlite-node':
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)
       '@stack/core':
         specifier: workspace:*
         version: link:../core
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
+    devDependencies:
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.7(@types/node@26.6.6)(yaml@2.9.1))
 
   packages/host:
     dependencies:
@@ -298,7 +368,7 @@ importers:
         specifier: workspace:*
         version: link:../db-sqlite
       effect:
-        specifier: 4.2.1
+        specifier: 'catalog:'
         version: 4.2.1
 
 packages:

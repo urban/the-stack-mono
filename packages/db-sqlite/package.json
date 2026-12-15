@@ -7,8 +7,11 @@
     ".": "./src/notes.ts"
   },
   "dependencies": {
-    "@effect/sql-sqlite-node": "4.2.1",
+    "@effect/sql-sqlite-node": "catalog:",
     "@stack/core": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
   }
 }

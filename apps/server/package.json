@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {},
   "dependencies": {
-    "@effect/platform-node": "4.2.1",
+    "@effect/platform-node": "catalog:",
     "@stack/core": "workspace:*",
     "@stack/host": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "catalog:"
   }
 }

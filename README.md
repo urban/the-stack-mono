@@ -189,19 +189,24 @@ Open the dashboard URL printed by Maple. Look for `notes.create`, `notes.rename`
 
 ## Pins and provenance
 
+[The default pnpm catalog](pnpm-workspace.yaml) owns exact registry pins. Every consuming manifest references them with `catalog:` and links internal packages with `workspace:*`. Declare runtime imports in each workspace's dependencies. Declare local test and build tools in its devDependencies. Core uses `@effect/vitest` with its Vitest peer. SQLite and web tests import Vitest directly. Web's Vite config uses the host port helper and Effect UI DevTools, whose Node server needs the optional `@effect/platform-node` peer. These stay outside browser runtime dependencies.
+
+The root owns workspace commands and integration tests, so its tools and test imports are development dependencies. Both the root dev launcher and web build use Vite. The boundary tests check literal imports, including tests and configs, against local declarations and enforce production dependency direction.
+
 The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.74.2**, TSRS **7.1.0-beta.tsrs6**, TypeScript **7.0.2**, Oxlint **1.95.0**, `@cloudflare/oxlint-config` **0.2.0**, and Oxfmt **0.79.0**. The beta TSRS pin is an explicit compatibility exception for Effect's patched type-aware lint runner; do not substitute stock Oxlint for `pnpm lint` or silently change checkers. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 
 ### Reuse the tooling defaults
 
-The root configs consume [tooling/defaults](tooling/defaults) directly. From a clean Git checkout run `pnpm export:defaults ../stack-defaults` with a **new** destination. This produces a portable directory with the MIT license and `versions.json` recording the exact Git revision, Node, pnpm and external root dependency pins. This manifest is a compatibility reference. Install only the tools and providers your project uses and commit your own lockfile. Refresh by exporting a new directory, reviewing the diff and replacing the snapshot together.
+The root configs consume [tooling/defaults](tooling/defaults) directly. From a clean Git checkout run `pnpm export:defaults ../stack-defaults` with a **new** destination. This produces a portable directory with the MIT license and `versions.json` recording the exact Git revision, Node, pnpm and external pins across all workspace manifests. Runtime packages appear in `dependencies` even when also used in development. Development-only packages appear in `devDependencies`. This manifest is a compatibility reference. Install only the tools and providers your project uses and commit your own lockfile. Refresh by exporting a new directory, reviewing the diff and replacing the snapshot together.
 
 - Extend the exported `tsconfig.json`. Set local files, libraries and environment types in the consuming project.
 - Import the default exports from `oxlint.ts` and `oxfmt.ts` in the corresponding root configs. Follow this repo's wrappers to append local exclusions. Install `@cloudflare/oxlint-config`, `@effect/tsgo`, `oxlint`, `oxfmt`, `tsrs` and `typescript` at the recorded versions in that project. Keep its lint command aligned with the TSRS pin.
 - Spread `testDefaults` from `vitest.ts` into the Node project's Vitest `test` object. Keep browser settings, test selection, workspace paths, scripts and hooks local.
+- For a private workspace, install the recorded `@changesets/cli` and copy `changeset.json` to `.changeset/config.json`. Match `baseBranch` to your integration branch. This config versions private packages without tagging or committing.
 
-After committing a tooling change, run `pnpm test:defaults` from a clean checkout. This separate integration check installs a temporary Node-only consumer outside Mono and exercises formatting, type-aware lint, strict type checking and Vitest. It requires package registry access or a populated cache.
+After committing a tooling change, run `pnpm test:defaults` from a clean checkout. This separate integration check installs a temporary Node-only consumer outside Mono and exercises formatting, type-aware lint, strict type checking, Effect Vitest and a private Changesets version bump. It requires package registry access or a populated cache.
 
 ## Package versioning
 

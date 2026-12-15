@@ -1,11 +1,10 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, globSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { expect, test } from "vitest";
 
-const files = (root: string): Array<string> =>
-  readdirSync(root, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? files(join(root, entry.name)) : [join(root, entry.name)],
-  );
+import manifest from "../package.json" with { type: "json" };
+import { externalVersions, readWorkspace } from "../scripts/dependencies.ts";
 
 const policies = [
   { directory: "packages/core", external: /^(?:effect(?:\/|$))/ },
@@ -15,7 +14,7 @@ const policies = [
   },
   {
     directory: "apps/web",
-    external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$)|@effect\/ui-devtools(?:\/|$))/,
+    external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$))/,
   },
   {
     directory: "packages/host",
@@ -33,26 +32,70 @@ const policies = [
   },
 ];
 
-for (const policy of policies) {
-  test(`${policy.directory} enforces its allowed dependency direction`, () => {
-    for (const file of files(`${policy.directory}/src`).filter(
-      (path) => path.endsWith(".ts") && !path.endsWith(".test.ts"),
-    )) {
-      const source = readFileSync(file, "utf8");
+const imports = (file: string) => {
+  const source = readFileSync(file, "utf8");
 
-      const specifiers = [
-        ...source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/g),
-      ].map((match) => {
-        const specifier = match[1];
+  return [...source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/g)].map(
+    (match) => {
+      const specifier = match[1];
 
-        if (!specifier) {
-          throw new Error(`Missing module specifier in ${file}`);
+      if (!specifier) {
+        throw new Error(`Missing module specifier in ${file}`);
+      }
+
+      return specifier;
+    },
+  );
+};
+
+const { projects, catalog } = readWorkspace();
+
+test("all external dependencies resolve to exact pins, including workspace-only tools", () => {
+  const { dependencies, devDependencies } = externalVersions(catalog, projects);
+  expect({ ...dependencies, ...devDependencies }).toEqual(catalog);
+  expect(projects.map(({ directory }) => directory).sort()).toEqual(
+    [".", ...policies.map(({ directory }) => directory)].sort(),
+  );
+  expect(manifest.scripts.lint).toContain("--tsrs-lint=" + catalog.tsrs + " ");
+});
+
+const pkg = (effect: string) => ({ name: "consumer", dependencies: { effect } });
+
+test("rejects version drift and nonlocal internal links", () => {
+  expect(() => externalVersions({ effect: "^4.2.1" }, [pkg("catalog:")])).toThrow(/exact pin/);
+  expect(() => externalVersions({ effect: "4.2.1" }, [pkg("4.2.1")])).toThrow(/catalog:/);
+  expect(() =>
+    externalVersions({}, [{ name: "core" }, { name: "app", dependencies: { core: "*" } }]),
+  ).toThrow(/workspace:/);
+});
+
+for (const { directory, dependencies, devDependencies } of projects) {
+  test(directory + " owns its imports and respects dependency direction", () => {
+    const policy = policies.find((entry) => entry.directory === directory);
+    const patterns =
+      directory === "."
+        ? ["*.config.ts", "tests/**/*.ts", "scripts/**/*.ts", "tooling/**/*.ts"]
+        : ["src/**/*.ts", "*.config.ts"];
+    for (const path of globSync(patterns, { cwd: directory })) {
+      const file = join(directory, path);
+      const runtime = path.startsWith("src/") && !path.endsWith(".test.ts");
+      for (const specifier of imports(file)) {
+        if (!specifier.startsWith(".") && !isBuiltin(specifier)) {
+          const name = specifier
+            .split("/")
+            .slice(0, specifier.startsWith("@") ? 2 : 1)
+            .join("/");
+          const declared = dependencies?.[name] ?? (runtime ? undefined : devDependencies?.[name]);
+          if (!declared) {
+            throw new Error(file + " must declare " + name);
+          }
         }
-
-        return specifier;
-      });
-
-      for (const specifier of specifiers) {
+        if (!runtime) {
+          continue;
+        }
+        if (!policy) {
+          throw new Error("Missing dependency direction for " + directory);
+        }
         const target = specifier.startsWith(".")
           ? relative(process.cwd(), resolve(dirname(file), specifier))
           : undefined;
