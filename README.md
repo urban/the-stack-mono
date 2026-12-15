@@ -6,7 +6,7 @@ You can use this repository on its own. For the reasoning behind the tools and a
 
 ## Quick start
 
-Use Node **26.13.0** and pnpm **12.18.0**. Run these commands from the repository root.
+Use Node **26.13.0** and pnpm **12.29.0**. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -203,7 +203,7 @@ Open the dashboard URL printed by Maple. Look for `notes.create`, `notes.rename`
 
 The root owns workspace commands and integration tests, so its tools and test imports are development dependencies. Both the root dev launcher and web build use Vite. The boundary tests check literal imports, including tests and configs, against local declarations and enforce production dependency direction.
 
-The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.74.2**, TSRS **7.1.0-beta.tsrs6**, TypeScript **7.0.2**, Oxlint **1.95.0**, `@cloudflare/oxlint-config` **0.2.0**, and Oxfmt **0.79.0**. The beta TSRS pin is an explicit compatibility exception for Effect's patched type-aware lint runner; do not substitute stock Oxlint for `pnpm lint` or silently change checkers. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
+The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 

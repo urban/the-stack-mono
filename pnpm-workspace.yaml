@@ -4,22 +4,22 @@ packages:
 allowBuilds:
   lefthook: true
 catalog:
-  "@changesets/cli": 3.1.0
-  "@cloudflare/oxlint-config": 0.2.0
+  "@changesets/cli": 3.2.0
+  "@cloudflare/oxlint-config": 0.3.0
   "@effect/platform-node": 4.2.1
   "@effect/sql-sqlite-node": 4.2.1
-  "@effect/tsgo": 0.74.2
+  "@effect/tsgo": 0.78.0
   "@effect/ui-devtools": 4.2.1
   "@effect/vitest": 4.2.1
-  "@types/node": 26.6.6
-  "@vitest/browser-playwright": 5.1.0
+  "@types/node": 26.6.12
+  "@vitest/browser-playwright": 5.1.2
   effect: 4.2.1
-  lefthook: 2.2.2
-  oxfmt: 0.79.0
-  oxlint: 1.95.0
-  playwright: 1.65.1
-  tsrs: 7.1.0-beta.tsrs6
+  lefthook: 2.3.3
+  oxfmt: 0.83.0
+  oxlint: 1.97.0
+  playwright: 1.66.0
+  tsrs: 7.1.0-rc.3
   typescript: 7.0.2
-  vite: 8.3.7
-  vitest: 5.1.0
+  vite: 8.4.3
+  vitest: 5.1.2
   yaml: 2.9.1
