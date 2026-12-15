@@ -83,6 +83,8 @@ the-stack-mono/
 
 `NotesStore` is the **capability contract** requested by core operations. SQLite implements it. `NotesRpc` is the **transport contract** describing calls and serialized results/failures; handlers translate it into core operations. The web app imports browser-safe core exports and never loads SQLite, filesystem access, or host initialization. Core never imports providers or applications. The dependency checks cover literal module imports in production source; the browser build and real browser test provide additional evidence.
 
+Each operation declares its own failures in [the RPC contract](packages/core/src/protocol/rpc.ts). Listing can fail with `StorageFailure`. Creating can also fail with `InvalidTitle`. Renaming adds `NoteNotFound` and `RevisionConflict`. The [browser client](apps/web/src/client.ts) derives these types from RPC and retains `RpcClientError` because a lost response can leave the outcome of a write uncertain.
+
 Internal RPC evolves with this application. A stable public HTTP API would be a separately versioned boundary when needed. No public HTTP API, MCP interface, model subprocess, synchronization, cloud host, or generalized worker pool is included in this first slice.
 
 ## Resource lifetimes

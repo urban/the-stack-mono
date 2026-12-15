@@ -6,7 +6,15 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
+import type {
+  InvalidTitle,
+  NoteNotFound,
+  RevisionConflict,
+  StorageFailure,
+} from "@stack/core/contract";
+import type { NotesClient } from "../apps/web/src/client.ts";
 import { NotesRpc } from "@stack/core/protocol/rpc";
 import { collectTraces } from "./trace-collector.ts";
 import cli from "../apps/cli/package.json" with { type: "json" };
@@ -27,6 +35,17 @@ const freePort = () =>
     });
   });
 
+test("the browser sees only each operation's failures and transport errors", () => {
+  type Client = typeof NotesClient.Service;
+  expectTypeOf<Effect.Error<Client["list"]>>().toEqualTypeOf<StorageFailure | RpcClientError>();
+  expectTypeOf<Effect.Error<ReturnType<Client["create"]>>>().toEqualTypeOf<
+    InvalidTitle | StorageFailure | RpcClientError
+  >();
+  expectTypeOf<Effect.Error<ReturnType<Client["rename"]>>>().toEqualTypeOf<
+    InvalidTitle | StorageFailure | NoteNotFound | RevisionConflict | RpcClientError
+  >();
+});
+
 test("RPC and CLI use the same operations and persisted data", async () => {
   const directory = mkdtempSync(join(tmpdir(), "stack-hosts-"));
   const filename = join(directory, "notes.sqlite");
@@ -44,6 +63,13 @@ test("RPC and CLI use the same operations and persisted data", async () => {
 
     const created = await Effect.gen(function* () {
       const client = yield* RpcClient.make(NotesRpc);
+
+      const invalid = yield* Effect.flip(client.CreateNote({ title: "   " }));
+      expect(invalid._tag).toBe("InvalidTitle");
+      const missing = yield* Effect.flip(
+        client.RenameNote({ id: "missing", revision: 1, title: "Draft" }),
+      );
+      expect(missing).toMatchObject({ _tag: "NoteNotFound", id: "missing" });
 
       return yield* client.CreateNote({ title: "Shared note" });
     }).pipe(Effect.provide(clientLayer), Effect.scoped, Effect.runPromise);

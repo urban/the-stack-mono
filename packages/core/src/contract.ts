@@ -25,15 +25,6 @@ export class StorageFailure extends Schema.TaggedError<StorageFailure>()("Storag
   message: Schema.String,
 }) {}
 
-export const NotesError = Schema.Union([
-  InvalidTitle,
-  NoteNotFound,
-  RevisionConflict,
-  StorageFailure,
-]);
-
-export type NotesError = typeof NotesError.Type;
-
 export class Caller extends Context.Service<Caller, { readonly source: "web" | "cli" | "test" }>()(
   "@stack/core/Caller",
 ) {}
