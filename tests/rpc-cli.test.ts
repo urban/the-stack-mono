@@ -129,7 +129,15 @@ test("RPC and CLI use the same operations and persisted data", async () => {
   );
 
   expect(spans.some((span) => span.name === "notes.create" && span.status.code === 0)).toBe(true);
-  expect(spans.some((span) => span.name === "notes.rename" && span.status.code === 2)).toBe(true);
+  const renameFailures = spans
+    .filter((span) => span.name === "notes.rename" && span.status.code === 2)
+    .flatMap((span) => span.events)
+    .filter((event) => event.name === "exception")
+    .flatMap((event) => event.attributes);
+  expect(renameFailures).toContainEqual({
+    key: "exception.type",
+    value: { stringValue: "RevisionConflict" },
+  });
   const databaseSpan = spans.find((span) => span.name === "sqlite.notes.create");
   expect(databaseSpan).toBeDefined();
   expect(

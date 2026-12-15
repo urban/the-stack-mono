@@ -1,16 +1,18 @@
 import { Predicate, Schema } from "effect";
 import { createServer } from "node:http";
 
+const Attributes = Schema.Array(
+  Schema.Struct({
+    key: Schema.String,
+    value: Schema.Struct({ stringValue: Schema.optional(Schema.String) }),
+  }),
+);
+
 const TraceBatch = Schema.Struct({
   resourceSpans: Schema.Array(
     Schema.Struct({
       resource: Schema.Struct({
-        attributes: Schema.Array(
-          Schema.Struct({
-            key: Schema.String,
-            value: Schema.Struct({ stringValue: Schema.optional(Schema.String) }),
-          }),
-        ),
+        attributes: Attributes,
       }),
       scopeSpans: Schema.Array(
         Schema.Struct({
@@ -20,6 +22,7 @@ const TraceBatch = Schema.Struct({
               traceId: Schema.String,
               spanId: Schema.String,
               parentSpanId: Schema.optional(Schema.String),
+              events: Schema.Array(Schema.Struct({ name: Schema.String, attributes: Attributes })),
               status: Schema.Struct({ code: Schema.Number }),
             }),
           ),
