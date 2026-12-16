@@ -1,5 +1,5 @@
 {
-  "name": "@stack/web",
+  "name": "@repo/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,13 +8,13 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@stack/core": "workspace:*",
+    "@repo/core": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/ui-devtools": "catalog:",
-    "@stack/host": "workspace:*",
+    "@repo/host": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

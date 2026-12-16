@@ -10,25 +10,25 @@ const policies = [
   { directory: "packages/core", external: /^(?:effect(?:\/|$))/ },
   {
     directory: "packages/db-sqlite",
-    external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$)|@effect\/sql-sqlite-node(?:\/|$))/,
+    external: /^(?:effect(?:\/|$)|@repo\/core(?:\/|$)|@effect\/sql-sqlite-node(?:\/|$))/,
   },
   {
     directory: "apps/web",
-    external: /^(?:effect(?:\/|$)|@stack\/core(?:\/|$))/,
+    external: /^(?:effect(?:\/|$)|@repo\/core(?:\/|$))/,
   },
   {
     directory: "packages/host",
-    external: /^(?:effect(?:\/|$)|node:|@stack\/(?:core|db-sqlite)(?:\/|$))/,
+    external: /^(?:effect(?:\/|$)|node:|@repo\/(?:core|db-sqlite)(?:\/|$))/,
   },
   {
     directory: "apps/server",
     external:
-      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
+      /^(?:effect(?:\/|$)|node:|@repo\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
   },
   {
     directory: "apps/cli",
     external:
-      /^(?:effect(?:\/|$)|node:|@stack\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
+      /^(?:effect(?:\/|$)|node:|@repo\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
   },
 ];
 

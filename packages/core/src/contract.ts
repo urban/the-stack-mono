@@ -26,7 +26,7 @@ export class StorageFailure extends Schema.TaggedError<StorageFailure>()("Storag
 }) {}
 
 export class Caller extends Context.Service<Caller, { readonly source: "web" | "cli" | "test" }>()(
-  "@stack/core/Caller",
+  "@repo/core/Caller",
 ) {}
 
 export class NotesStore extends Context.Service<
@@ -40,4 +40,4 @@ export class NotesStore extends Context.Service<
       title: string,
     ) => Effect.Effect<Note, StorageFailure | NoteNotFound | RevisionConflict>;
   }
->()("@stack/core/NotesStore") {}
+>()("@repo/core/NotesStore") {}

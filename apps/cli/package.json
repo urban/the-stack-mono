@@ -1,13 +1,13 @@
 {
-  "name": "@stack/cli",
+  "name": "@repo/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {},
   "dependencies": {
     "@effect/platform-node": "catalog:",
-    "@stack/core": "workspace:*",
-    "@stack/host": "workspace:*",
+    "@repo/core": "workspace:*",
+    "@repo/host": "workspace:*",
     "effect": "catalog:"
   }
 }

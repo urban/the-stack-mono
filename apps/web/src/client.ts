@@ -2,8 +2,8 @@ import { Context, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
-import type { Note } from "@stack/core/contract";
-import { NotesRpc } from "@stack/core/protocol/rpc";
+import type { Note } from "@repo/core/contract";
+import { NotesRpc } from "@repo/core/protocol/rpc";
 
 const makeNotesClient = (client: RpcClient.FromGroup<typeof NotesRpc, RpcClientError>) =>
   ({

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
-import { Caller } from "@stack/core/contract";
-import { createNote, listNotes, renameNote } from "@stack/core";
+import { Caller } from "@repo/core/contract";
+import { createNote, listNotes, renameNote } from "@repo/core";
 import { sqliteLayer } from "./notes.ts";
 
 const open = (filename: string) =>

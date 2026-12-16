@@ -2,7 +2,7 @@ import { Effect, Layer, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Note } from "@stack/core/contract";
+import { Note } from "@repo/core/contract";
 import { NotesClient } from "./client.ts";
 import { Button } from "./components/Button.ts";
 

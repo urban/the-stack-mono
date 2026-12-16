@@ -13,9 +13,9 @@ import type {
   NoteNotFound,
   RevisionConflict,
   StorageFailure,
-} from "@stack/core/contract";
+} from "@repo/core/contract";
 import type { NotesClient } from "../apps/web/src/client.ts";
-import { NotesRpc } from "@stack/core/protocol/rpc";
+import { NotesRpc } from "@repo/core/protocol/rpc";
 import { collectTraces } from "./trace-collector.ts";
 import cli from "../apps/cli/package.json" with { type: "json" };
 import backend from "../apps/server/package.json" with { type: "json" };

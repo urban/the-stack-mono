@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect";
-import { createNote, listNotes, renameNote } from "@stack/core";
-import type { Caller, Note, NotesStore } from "@stack/core/contract";
-import { notesTestLayer } from "@stack/core/testing";
+import { createNote, listNotes, renameNote } from "@repo/core";
+import type { Caller, Note, NotesStore } from "@repo/core/contract";
+import { notesTestLayer } from "@repo/core/testing";
 import { NotesClient } from "./client.ts";
 
 export const notesFixtureLayer = (initial: ReadonlyArray<Note> = []) =>

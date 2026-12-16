@@ -1,6 +1,6 @@
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import { defineConfig } from "vite";
-import { notesPort } from "@stack/host/port";
+import { notesPort } from "@repo/host/port";
 
 const backend = `http://127.0.0.1:${notesPort()}`;
 

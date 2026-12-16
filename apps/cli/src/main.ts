@@ -2,8 +2,8 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { randomUUID } from "node:crypto";
-import { createNote, listNotes, renameNote } from "@stack/core";
-import { localServices } from "@stack/host";
+import { createNote, listNotes, renameNote } from "@repo/core";
+import { localServices } from "@repo/host";
 import manifest from "../package.json" with { type: "json" };
 
 const root = Command.make("notes");

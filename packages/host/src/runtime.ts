@@ -1,8 +1,8 @@
 import { Layer } from "effect";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { Caller } from "@stack/core/contract";
-import { sqliteLayer } from "@stack/db-sqlite";
+import { Caller } from "@repo/core/contract";
+import { sqliteLayer } from "@repo/db-sqlite";
 import { telemetryLayer } from "./telemetry.ts";
 
 export const localConfig = () => ({

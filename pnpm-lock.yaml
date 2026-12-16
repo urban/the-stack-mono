@@ -254,7 +254,7 @@ importers:
       '@effect/tsgo':
         specifier: 'catalog:'
         version: 0.78.0
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:packages/core
       '@types/node':
@@ -299,10 +299,10 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@stack/host':
+      '@repo/host':
         specifier: workspace:*
         version: link:../../packages/host
       effect:
@@ -314,10 +314,10 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@stack/host':
+      '@repo/host':
         specifier: workspace:*
         version: link:../../packages/host
       effect:
@@ -326,7 +326,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
       effect:
@@ -339,7 +339,7 @@ importers:
       '@effect/ui-devtools':
         specifier: 'catalog:'
         version: 4.2.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@stack/host':
+      '@repo/host':
         specifier: workspace:*
         version: link:../../packages/host
       vite:
@@ -367,7 +367,7 @@ importers:
       '@effect/sql-sqlite-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:../core
       effect:
@@ -380,10 +380,10 @@ importers:
 
   packages/host:
     dependencies:
-      '@stack/core':
+      '@repo/core':
         specifier: workspace:*
         version: link:../core
-      '@stack/db-sqlite':
+      '@repo/db-sqlite':
         specifier: workspace:*
         version: link:../db-sqlite
       effect:

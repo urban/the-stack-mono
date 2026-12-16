@@ -4,9 +4,9 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { createNote, listNotes, renameNote } from "@stack/core";
-import { NotesRpc } from "@stack/core/protocol/rpc";
-import { localServices } from "@stack/host";
+import { createNote, listNotes, renameNote } from "@repo/core";
+import { NotesRpc } from "@repo/core/protocol/rpc";
+import { localServices } from "@repo/host";
 import manifest from "../package.json" with { type: "json" };
 
 const Handlers = NotesRpc.toLayer({

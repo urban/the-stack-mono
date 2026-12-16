@@ -8,7 +8,7 @@ import {
   NotesStore,
   RevisionConflict,
   StorageFailure,
-} from "@stack/core/contract";
+} from "@repo/core/contract";
 import { migrations } from "./migrations.ts";
 
 const failure = () => new StorageFailure({ message: "The local database operation failed." });

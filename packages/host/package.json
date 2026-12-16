@@ -1,5 +1,5 @@
 {
-  "name": "@stack/host",
+  "name": "@repo/host",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,8 +8,8 @@
     "./port": "./src/port.ts"
   },
   "dependencies": {
-    "@stack/core": "workspace:*",
-    "@stack/db-sqlite": "workspace:*",
+    "@repo/core": "workspace:*",
+    "@repo/db-sqlite": "workspace:*",
     "effect": "catalog:"
   }
 }

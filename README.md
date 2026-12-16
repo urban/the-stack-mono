@@ -58,7 +58,7 @@ Browser (Effect UI)         Terminal (Effect CLI)
 
 Start with [the core operations](packages/core/src/notes.ts). Both [the RPC handlers](apps/server/src/server.ts) and [the CLI](apps/cli/src/main.ts) call them. The [SQLite adapter](packages/db-sqlite/src/notes.ts) checks revisions and commits each change with its audit event.
 
-`@stack/core` exports `createNote`, `listNotes` and `renameNote` individually. The service and error schemas live in `@stack/core/contract` and the shared wire declarations in `@stack/core/protocol/rpc`. Creation and rename trim surrounding whitespace and require 1–120 UTF-16 code units after trimming. Internal newlines are valid. Delete would be a separate extension.
+`@repo/core` exports `createNote`, `listNotes` and `renameNote` individually. The service and error schemas live in `@repo/core/contract` and the shared wire declarations in `@repo/core/protocol/rpc`. Creation and rename trim surrounding whitespace and require 1–120 UTF-16 code units after trimming. Internal newlines are valid. Delete would be a separate extension.
 
 The [ordered schema migrations](packages/db-sqlite/src/migrations.ts) use Effect SQL's `Migrator.fromRecord`. The adapter waits for `SqliteMigrator.run` before exposing the store. Migration 001 creates the notes and audit tables. Migration 002 adds a nonunique index on event history without rewriting records. Append new numbered migrations and preserve applied entries in `effect_sql_migrations`. Exercise upgrades against a copy of the old schema with data. A failed upgrade blocks readiness.
 

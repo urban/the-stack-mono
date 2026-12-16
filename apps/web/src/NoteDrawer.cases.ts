@@ -3,7 +3,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
-import { Note, StorageFailure } from "@stack/core/contract";
+import { Note, StorageFailure } from "@repo/core/contract";
 import { NotesClient } from "./client.ts";
 import { Button } from "./components/Button.ts";
 import { notesFixtureLayer } from "./notesFixture.ts";
