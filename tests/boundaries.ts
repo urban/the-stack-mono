@@ -15,6 +15,12 @@ export const runtimePackages = new Map([
   ["apps/cli", hosts],
 ]);
 
+// These barrels also export live services. Inspect the original bindings before aliasing.
+const restrictedImports = new Map([
+  ["packages/core/src/protocol/rpc.ts", { module: "effect/rpc", names: ["Rpc", "RpcGroup"] }],
+  ["packages/host/src/port.ts", { module: "effect", names: ["Schema"] }],
+]);
+
 // A computed import cannot be followed without evaluating the program.
 const imports = (file: string, source: string) => {
   const parsed = parseSync(file, source);
@@ -23,7 +29,28 @@ const imports = (file: string, source: string) => {
   }
 
   const names: Array<{ specifier: string; typeOnly: boolean }> = [];
-  const add = (specifier: string, typeOnly = false) => {
+  const add = (
+    specifier: string,
+    typeOnly = false,
+    bindings: ESTree.ImportDeclaration["specifiers"] = [],
+  ) => {
+    const rule = restrictedImports.get(file);
+    if (!typeOnly && rule?.module === specifier) {
+      const allowed =
+        bindings.length > 0 &&
+        bindings.every(
+          (binding) =>
+            binding.type === "ImportSpecifier" &&
+            (binding.importKind === "type" ||
+              (binding.imported.type === "Identifier" &&
+                rule.names.includes(binding.imported.name))),
+        );
+      if (!allowed) {
+        throw new Error(
+          `Only named ${rule.names.join(", ")} imports from ${specifier} are allowed in ${file}`,
+        );
+      }
+    }
     names.push({ specifier, typeOnly });
   };
   const literal = (source: ESTree.Expression | ESTree.SpreadElement | undefined) => {
@@ -40,7 +67,8 @@ const imports = (file: string, source: string) => {
     }
   };
   new Visitor({
-    ImportDeclaration: ({ source, importKind }) => add(source.value, importKind === "type"),
+    ImportDeclaration: ({ source, importKind, specifiers }) =>
+      add(source.value, importKind === "type", specifiers),
     ExportAllDeclaration: ({ source }) => add(source.value),
     ExportNamedDeclaration: ({ source }) => {
       if (source) {
@@ -126,7 +154,14 @@ const dependency = ({ project, file, runtime }: Source, specifier: string, typeO
   ) {
     throw new Error("Host import outside the port configuration: " + edge);
   }
-  if (file === "packages/host/src/port.ts") {
+  if (
+    file.startsWith("apps/web/src/") &&
+    !runtime &&
+    (builtin || name === "@effect/platform-node")
+  ) {
+    throw new Error("Forbidden browser import: " + edge);
+  }
+  if (file === "packages/host/src/port.ts" && specifier !== "effect") {
     throw new Error("Port configuration must be standalone: " + edge);
   }
   if (runtime && !local) {

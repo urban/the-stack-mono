@@ -38,6 +38,12 @@ test("workspace imports resolve through local declarations and supported entry p
   expect(() => check()).not.toThrow();
 });
 
+test("port validation may use Schema without initializing the host", () => {
+  expect(() =>
+    check({ "packages/host/src/port.ts": 'import { Schema } from "effect"' }),
+  ).not.toThrow();
+});
+
 test("type imports, re-exports and literal dynamic imports work without scanning inert text", () => {
   expect(() =>
     check({
@@ -71,9 +77,19 @@ test.each([
   ],
   ["apps/web/src/handlers.ts", 'export * from "@repo/core/review-handlers"', /review-handlers\.ts/],
   ["packages/core/src/protocol/rpc.ts", 'export * from "../notes.ts"', /Non-declaration/],
+  ["packages/core/src/protocol/rpc.ts", 'export * from "effect/rpc"', /Only named/],
+  ["packages/core/src/protocol/rpc.ts", 'import("effect/rpc")', /Only named/],
+  ["packages/core/src/protocol/rpc.ts", 'import * as Rpc from "effect/rpc"', /Only named/],
+  [
+    "packages/core/src/protocol/rpc.ts",
+    'import { RpcClient as Rpc } from "effect/rpc"',
+    /Only named/,
+  ],
   ["packages/core/src/testing.ts", 'import "./review-handlers.ts"', /Non-declaration/],
   ["apps/web/src/NotesApp.cases.ts", 'import("./http.ts")', /Forbidden dependency/],
   ["apps/web/src/NotesApp.test.ts", 'import("./http.ts")', /Forbidden dependency/],
+  ["apps/web/src/NotesApp.test.ts", 'import "node:http"', /Forbidden browser import/],
+  ["apps/web/src/NotesApp.test.ts", 'import "@effect/platform-node"', /Forbidden browser import/],
   ["apps/web/src/client.ts", 'import "./http.ts"', /Non-declaration/],
   ["apps/web/src/client.ts", 'import { RpcClient } from "effect/rpc"', /Web transport/],
   ["apps/web/src/interaction.ts", 'export * from "./handlers.ts"', /Non-declaration/],
@@ -86,6 +102,7 @@ test.each([
   ],
   ["apps/web/vite.config.ts", 'import "@repo/host"', /Host import outside/],
   ["packages/host/src/port.ts", 'export * from "./runtime.ts"', /must be standalone/],
+  ["packages/host/src/port.ts", 'import { Layer } from "effect"', /Only named Schema/],
   ["apps/web/src/handlers.ts", 'import "effect/sql"', /Forbidden browser import/],
   [
     "apps/web/src/handlers.ts",
@@ -94,6 +111,15 @@ test.each([
   ],
 ] as const)("rejects %s containing %s", (file, source, failure) => {
   expect(() => check({ [file]: source })).toThrow(failure);
+});
+
+test("a web fixture cannot obtain the live RPC client through the protocol", () => {
+  expect(() =>
+    check({
+      "packages/core/src/protocol/rpc.ts": 'export { RpcClient } from "effect/rpc"',
+      "apps/web/src/notesFixture.ts": 'import { RpcClient } from "@repo/core/protocol/rpc"',
+    }),
+  ).toThrow(/Only named Rpc, RpcGroup/);
 });
 
 test("browser imports cannot reach internal handlers through a public core export", () => {
