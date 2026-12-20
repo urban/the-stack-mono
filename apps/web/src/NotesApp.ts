@@ -156,7 +156,7 @@ export const NotesApp = Html.component({
       if (state._tag !== "Creating" || request !== $.model.request) {
         return $.model;
       }
-      if (note.revision !== 1) {
+      if (note.revision !== 1 || note.title !== normalizeTitle(state.createTitle)) {
         return $.evolve(uncertain(state));
       }
       const editor = dirty(state.editor) ? state.editor : editing(note);
@@ -176,7 +176,11 @@ export const NotesApp = Html.component({
       if (!state) {
         return $.model;
       }
-      if (result.note.id !== result.target || result.note.revision !== result.revision + 1) {
+      if (
+        result.note.id !== result.target ||
+        result.note.revision !== result.revision + 1 ||
+        result.note.title !== normalizeTitle(state.editor.draft)
+      ) {
         return $.evolve(uncertain(state));
       }
       return $.evolve({

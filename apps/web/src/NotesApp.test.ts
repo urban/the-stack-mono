@@ -44,7 +44,13 @@ test("Story ignores duplicate submits and late rename outcomes, even on the same
     const saving = story.model;
     story
       .keepPending(Rename)
-      .send(Message.Renamed({ ...identity, request: first, note: current }))
+      .send(
+        Message.Renamed({
+          ...identity,
+          request: first,
+          note: decodeNote({ ...note, title: "My draft", revision: 2 }),
+        }),
+      )
       .send(Message.RenameFailed({ ...identity, request: first, error: "TimeoutError" }))
       .send(Message.Renamed({ ...identity, request: third, target: other.id, note: other }))
       .send(
@@ -95,11 +101,11 @@ test("Scene derives create eligibility from the Model", () =>
 test("Play creates a note and renames it without clearing the next create draft", () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.fromCase(notesCases.empty);
-    yield* play.type(HtmlLocator.label("Note title"), "Play note");
+    yield* play.type(HtmlLocator.label("Note title"), " Play note ");
     yield* play.click(HtmlLocator.role("button", { name: "Create note" }));
     yield* play.expect(HtmlLocator.role("status")).toHaveText("Note saved.");
     yield* play.type(HtmlLocator.label("Note title"), "Tomorrow");
-    yield* play.type(HtmlLocator.label("Rename title"), "Renamed in Play");
+    yield* play.type(HtmlLocator.label("Rename title"), " Renamed in Play ");
     yield* play.click(HtmlLocator.role("button", { name: "Save title" }));
     yield* play
       .expect(HtmlLocator.role("button", { name: "Renamed in Play" }))
@@ -179,36 +185,45 @@ test("an uncertain create blocks replay through failed and stale refreshes", () 
     expect(story.model.workspace._tag).toBe("Ready");
   }).pipe(Effect.scoped, Effect.runPromise));
 
-test("an impossible create acknowledgment preserves the drafts for reconciliation", () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(NotesApp, props);
-    const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
-    const impossible = decodeNote({ id: "two", title: "New", revision: 2 });
-    story.loaded("notes", [selected]);
-    story
-      .send(Message.Selected({ note: selected }))
-      .send(Message.ChangedDraft({ title: "Local edit" }))
-      .send(Message.ChangedCreate({ title: "New" }))
-      .send(Message.SubmittedCreate())
-      .expectExact(Create.make({ request: first, title: "New" }));
-    story.resolve(Create, Message.Created({ request: first, note: impossible }));
-    expect(story.model.workspace._tag).toBe("RefreshRequired");
-    expect(story.model.workspace.createTitle).toBe("New");
-    expect(story.model.workspace.editor?.draft).toBe("Local edit");
-    story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
-    story.resolve(Refresh, Message.Refreshed({ request: second, notes: [selected] }));
-    expect(story.model.workspace._tag).toBe("Ready");
-  }).pipe(Effect.scoped, Effect.runPromise));
+test.each([
+  { title: "New", revision: 2 },
+  { title: "Unexpected", revision: 1 },
+])(
+  "a create reply with title $title at revision $revision preserves the drafts for reconciliation",
+  (reply) =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(NotesApp, props);
+      const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
+      const impossible = decodeNote({ id: "two", ...reply });
+      story.loaded("notes", [selected]);
+      story
+        .send(Message.Selected({ note: selected }))
+        .send(Message.ChangedDraft({ title: "Local edit" }))
+        .send(Message.ChangedCreate({ title: " New " }))
+        .send(Message.SubmittedCreate())
+        .expectExact(Create.make({ request: first, title: " New " }));
+      story.resolve(Create, Message.Created({ request: first, note: impossible }));
+      expect(story.model.workspace._tag).toBe("RefreshRequired");
+      expect(story.model.workspace.createTitle).toBe(" New ");
+      expect(story.model.workspace.editor?.draft).toBe("Local edit");
+      story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
+      story.resolve(Refresh, Message.Refreshed({ request: second, notes: [selected] }));
+      expect(story.model.workspace._tag).toBe("Ready");
+    }).pipe(Effect.scoped, Effect.runPromise),
+);
 
-test("a reply to the current rename containing the wrong note requires a refresh", () =>
+test.each([
+  { id: "two", title: "Local edit" },
+  { id: "one", title: "Unexpected" },
+])("a contradictory rename reply for $id with title $title requires a refresh", (reply) =>
   Effect.gen(function* () {
     const story = yield* Story.make(NotesApp, props);
     const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
-    const other = decodeNote({ id: "two", title: "Local edit", revision: 2 });
+    const contradiction = decodeNote({ ...reply, revision: 2 });
     story.loaded("notes", [selected]);
     story
       .send(Message.Selected({ note: selected }))
-      .send(Message.ChangedDraft({ title: "Local edit" }))
+      .send(Message.ChangedDraft({ title: " Local edit " }))
       .send(Message.SubmittedRename());
     story.resolve(
       Rename,
@@ -216,10 +231,11 @@ test("a reply to the current rename containing the wrong note requires a refresh
         request: first,
         target: selected.id,
         revision: selected.revision,
-        note: other,
+        note: contradiction,
       }),
     );
     expect(story.model.workspace._tag).toBe("RefreshRequired");
     expect(story.model.workspace.editor?.note).toEqual(selected);
-    expect(story.model.workspace.editor?.draft).toBe("Local edit");
-  }).pipe(Effect.scoped, Effect.runPromise));
+    expect(story.model.workspace.editor?.draft).toBe(" Local edit ");
+  }).pipe(Effect.scoped, Effect.runPromise),
+);
