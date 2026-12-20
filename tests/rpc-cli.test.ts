@@ -1,4 +1,5 @@
 import { Effect, Layer, ManagedRuntime, Predicate } from "effect";
+import type { Cause } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -38,12 +39,19 @@ const freePort = () =>
 
 test("the browser sees only each operation's failures and transport errors", () => {
   type Client = typeof NotesClient.Service;
-  expectTypeOf<Effect.Error<Client["list"]>>().toEqualTypeOf<StorageFailure | RpcClientError>();
+  expectTypeOf<Effect.Error<Client["list"]>>().toEqualTypeOf<
+    StorageFailure | RpcClientError | Cause.TimeoutError
+  >();
   expectTypeOf<Effect.Error<ReturnType<Client["create"]>>>().toEqualTypeOf<
-    InvalidTitle | StorageFailure | RpcClientError
+    InvalidTitle | StorageFailure | RpcClientError | Cause.TimeoutError
   >();
   expectTypeOf<Effect.Error<ReturnType<Client["rename"]>>>().toEqualTypeOf<
-    InvalidTitle | StorageFailure | NoteNotFound | RevisionConflict | RpcClientError
+    | InvalidTitle
+    | StorageFailure
+    | NoteNotFound
+    | RevisionConflict
+    | RpcClientError
+    | Cause.TimeoutError
   >();
 });
 

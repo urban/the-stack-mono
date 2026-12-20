@@ -1,7 +1,9 @@
 import { Note } from "@repo/core/contract";
 import { Layer, Schema } from "effect";
 import { Case } from "effect/ui/testing";
-import { AppLayers, Message, NotesApp } from "./NotesApp.ts";
+import { NotesApp } from "./NotesApp.ts";
+import { AppLayers } from "./handlers.ts";
+import { Message } from "./interaction.ts";
 import { notesFixtureLayer } from "./notesFixture.ts";
 
 const decodeNote = Schema.decodeSync(Note);

@@ -1,10 +1,13 @@
 import { NoteRevision } from "@repo/core/contract";
 import { Effect, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { BrowserHost } from "effect/ui/html";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { expect, test } from "vitest";
-import { NotesClient, notesHttpLayer } from "../apps/web/src/client.ts";
-import { AppLayers, NotesApp } from "../apps/web/src/NotesApp.ts";
+import { NotesClient } from "../apps/web/src/client.ts";
+import { notesHttpLayer } from "../apps/web/src/http.ts";
+import { NotesApp } from "../apps/web/src/NotesApp.ts";
+import { AppLayers } from "../apps/web/src/handlers.ts";
 
 test("browser creates, renames, resolves a conflict, and refreshes over real RPC", async () => {
   const container = document.createElement("div");
@@ -14,8 +17,22 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
     await Effect.gen(function* () {
       yield* Layer.build(BrowserHost.mount(NotesApp, {}, container).pipe(Layer.provide(AppLayers)));
       yield* Effect.promise(async () => {
-        await page.getByLabelText("Note title", { exact: true }).fill("  Browser\nnote  ");
-        await page.getByRole("button", { name: "Create note", exact: true }).click();
+        const title = page.getByLabelText("Note title", { exact: true });
+        await title.fill("x".repeat(121));
+        await expect
+          .element(page.getByRole("button", { name: "Create note", exact: true }))
+          .toBeDisabled();
+        await expect
+          .element(page.getByRole("alert"))
+          .toHaveTextContent("Use a title between 1 and 120 characters.");
+        await title.fill("  Browser");
+        await userEvent.keyboard("{Enter}note  ");
+        await expect.element(title).toHaveValue("  Browser\nnote  ");
+        await userEvent.tab();
+        await expect
+          .element(page.getByRole("button", { name: "Create note", exact: true }))
+          .toHaveFocus();
+        await userEvent.keyboard("{Enter}");
         await expect
           .element(page.getByRole("button", { name: "Browser note", exact: true }))
           .toBeVisible();
@@ -78,9 +95,87 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
         await expect.element(page.getByText("Editing revision 6", { exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Save title", exact: true }).click();
         await expect.element(page.getByText("Editing revision 7", { exact: true })).toBeVisible();
+        await editor.fill("Keep this edit");
+        await page.getByLabelText("Note title", { exact: true }).fill("Second note");
+        await page.getByRole("button", { name: "Create note", exact: true }).click();
+        const second = page.getByRole("button", { name: "Second note", exact: true });
+        await expect.element(second).toBeDisabled();
+        await expect.element(editor).toHaveValue("Keep this edit");
+        await page.getByRole("button", { name: "Discard changes" }).click();
+        await second.click();
+        await expect.element(editor).toHaveValue("Second note");
       });
     }).pipe(
       Effect.provide(notesHttpLayer(`${location.origin}/rpc`)),
+      Effect.scoped,
+      Effect.runPromise,
+    );
+  } finally {
+    container.remove();
+  }
+});
+
+test("a lost create reply blocks writes until a successful server refresh", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  let creates = 0;
+  let offline = false;
+  const lostReply: typeof fetch = async (input, init) => {
+    const payload = await new Request(input, init).text();
+    if (payload.includes("One committed note")) {
+      creates++;
+      const response = await fetch(input, init);
+      await response.text();
+      offline = true;
+      throw new TypeError("Connection lost after commit");
+    }
+    if (offline) {
+      throw new TypeError("Offline");
+    }
+    return fetch(input, init);
+  };
+  try {
+    await Effect.gen(function* () {
+      const client = yield* NotesClient;
+      yield* client.create("Edit before losing the reply");
+      yield* Layer.build(BrowserHost.mount(NotesApp, {}, container).pipe(Layer.provide(AppLayers)));
+      yield* Effect.promise(async () => {
+        await page.getByRole("button", { name: "Edit before losing the reply" }).click();
+        const save = page.getByRole("button", { name: "Save title" });
+        await page.getByLabelText("Rename title").fill("Keep while offline");
+        const create = page.getByRole("button", { name: "Create note", exact: true });
+        const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+        const status = page.getByRole("status");
+        await page.getByLabelText("Note title", { exact: true }).fill("One committed note");
+        await create.click();
+        await expect
+          .element(status)
+          .toHaveTextContent(
+            "The write outcome is uncertain. Refresh and inspect the notes before trying again.",
+          );
+        await expect.element(create).toBeDisabled();
+        await expect.element(save).toBeDisabled();
+        await refresh.click();
+        await expect
+          .element(status)
+          .toHaveTextContent(
+            "Refresh failed. Check the local server and refresh again before writing.",
+          );
+        await expect.element(create).toBeDisabled();
+        await expect.element(save).toBeDisabled();
+        offline = false;
+        await refresh.click();
+        await expect
+          .element(page.getByRole("button", { name: "One committed note", exact: true }))
+          .toBeVisible();
+        await expect.element(create).toBeEnabled();
+        await expect.element(save).toBeEnabled();
+        await expect.element(page.getByLabelText("Rename title")).toHaveValue("Keep while offline");
+        expect(creates).toBe(1);
+      });
+    }).pipe(
+      Effect.provide(notesHttpLayer(`${location.origin}/rpc`)),
+      Effect.provideService(FetchHttpClient.Fetch, lostReply),
       Effect.scoped,
       Effect.runPromise,
     );

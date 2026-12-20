@@ -17,6 +17,8 @@ Open [Notes](http://127.0.0.1:4324) and create a note. The server creates `.data
 
 In either title field, Enter inserts a line break. To submit from the keyboard, press Tab to focus **Create note** or **Save title**, then press Enter.
 
+The create field and editor keep separate drafts while the page is open. Creating a note leaves an unsaved edit in place. Save the edit or choose **Discard changes** to select a different note. Renaming leaves your next create draft intact. Reloading the page discards both drafts.
+
 To explore the UI without running the backend, run `pnpm workbench` instead. If `pnpm dev` is already running, open the [workbench index](http://127.0.0.1:4324/__workbench/) directly.
 
 ![The Notes app with three notes and an unsaved title edit](docs/notes.png)
@@ -106,7 +108,9 @@ the-stack-mono/
 
 `NotesStore` is the **capability contract** requested by core operations. SQLite implements it. `NotesRpc` is the **transport contract** describing calls and serialized results/failures; handlers translate it into core operations. The web app imports browser-safe core exports and never loads SQLite, filesystem access, or host initialization. Core never imports providers or applications. The dependency checks cover literal module imports in production source; the browser build and real browser test provide additional evidence.
 
-Each operation declares its own failures in [the RPC contract](packages/core/src/protocol/rpc.ts). Listing can fail with `StorageFailure`. Creating can also fail with `InvalidTitle`. Renaming adds `NoteNotFound` and `RevisionConflict`. The [browser client](apps/web/src/client.ts) derives these types from RPC and retains `RpcClientError` because a lost response can leave the outcome of a write uncertain.
+Each operation declares its own failures in [the RPC contract](packages/core/src/protocol/rpc.ts). Listing can fail with `StorageFailure`. Creating can also fail with `InvalidTitle`. Renaming adds `NoteNotFound` and `RevisionConflict`. The [browser client](apps/web/src/client.ts) derives these types from RPC and adds `RpcClientError` and `TimeoutError`. The [HTTP layer](apps/web/src/http.ts) makes one attempt per call and allows five seconds for a decoded response, including the [response body](tests/notes-client.test.ts). A timeout or lost reply can leave a committed write. Use **Refresh** to load the authoritative list before writing again. A matching title alone cannot identify which create succeeded.
+
+Read the [interaction contract](apps/web/src/interaction.ts) for the Model, Messages, Commands and Query. The [handlers](apps/web/src/handlers.ts) translate client results into Messages. The [component](apps/web/src/NotesApp.ts) accepts only the pending request’s response. For renames it also checks the note ID and expected revision. These IDs identify attempts in the page and provide no server-side deduplication.
 
 Internal RPC evolves with this application. A stable public HTTP API would be a separately versioned boundary when needed. No public HTTP API, MCP interface, model subprocess, synchronization, cloud host, or generalized worker pool is included in this first slice.
 
@@ -188,12 +192,12 @@ The [GitHub Actions workflow](.github/workflows/check.yml) runs the same check o
 | Check                 | Evidence                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Core + Arbitrary      | Shared operations, invalid input, and schema-generated normalization properties through `@effect/vitest`.                                                          |
-| Story                 | Message transitions prevent duplicate submits and preserve a conflicting draft.                                                                                    |
+| Story                 | Message transitions reject duplicate submits and stale outcomes, including a retry at the same revision.                                                           |
 | Scene                 | Rendered form eligibility follows Model state.                                                                                                                     |
 | Play                  | Real Commands execute against controlled implementations of production contracts.                                                                                  |
 | SQLite                | Real file initialization, v1 upgrade with history, blocked migration, stale revisions, audit rollback for create and rename, close and reopen.                     |
 | RPC + CLI + telemetry | Two real hosts share one database; RPC serializes a conflict; native OTLP emits spans from both hosts, including failed operations and parent-child relationships. |
-| Chromium              | Actual UI → RPC → core → SQLite, including rename conflict, preserved draft, retry and refresh.                                                                    |
+| Chromium              | Actual UI → RPC → core → SQLite, including keyboard input, draft recovery, conflict, discard and [a lost reply followed by refresh](tests/notes.browser.test.ts).  |
 
 For a narrower loop use `pnpm exec vitest run --project node`, `pnpm exec vitest run --project browser`, `pnpm typecheck`, or `pnpm lint`. Browser tests use temporary files and loopback ports **44319–44320**; leave those ports free. Playwright browsers are installed separately from package installation.
 
