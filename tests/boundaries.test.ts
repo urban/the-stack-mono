@@ -113,6 +113,15 @@ test.each([
   expect(() => check({ [file]: source })).toThrow(failure);
 });
 
+test("a web test cannot obtain a Node transport through Vite configuration", () => {
+  expect(() =>
+    check({
+      "apps/web/vite.config.ts": 'export { request } from "node:http"',
+      "apps/web/src/NotesApp.test.ts": 'import { request } from "../vite.config.ts"',
+    }),
+  ).toThrow(/NotesApp\.test\.ts → apps\/web\/vite\.config\.ts/);
+});
+
 test("a web fixture cannot obtain the live RPC client through the protocol", () => {
   expect(() =>
     check({

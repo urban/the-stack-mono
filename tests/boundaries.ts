@@ -254,6 +254,9 @@ export const checkBoundaries = (sources: ReadonlyArray<Source>) => {
       if (runtime.has(file) && !runtime.has(target)) {
         throw new Error("Runtime depends on a development entry: " + file + " → " + target);
       }
+      if (file.startsWith("apps/web/src/") && /^apps\/web\/[^/]+\.config\./.test(target)) {
+        throw new Error("Web test depends on build configuration: " + file + " → " + target);
+      }
       if (!graph.has(target)) {
         throw new Error("Uninspected dependency: " + file + " → " + target);
       }
