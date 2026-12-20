@@ -6,14 +6,43 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
+import { notesTestLayer } from "@repo/core/testing";
 import { Caller } from "@repo/core/contract";
 import { createNote, listNotes, renameNote } from "@repo/core";
 import { sqliteLayer } from "./notes.ts";
 
-const open = (filename: string) =>
-  ManagedRuntime.make(
-    sqliteLayer(filename).pipe(Layer.provideMerge(Layer.succeed(Caller, { source: "test" }))),
-  );
+const sqlite = (filename: string) =>
+  sqliteLayer(filename).pipe(Layer.provideMerge(Layer.succeed(Caller, { source: "test" })));
+
+const open = (filename: string) => ManagedRuntime.make(sqlite(filename));
+
+test.each(["memory", "sqlite"])(
+  "%s preserves identity, acceptance order and conflicts",
+  async (provider) => {
+    const directory = mkdtempSync(join(tmpdir(), "stack-store-"));
+    const layer =
+      provider === "memory" ? notesTestLayer() : sqlite(join(directory, "notes.sqlite"));
+    try {
+      await Effect.gen(function* () {
+        const first = yield* createNote(NoteId.make("b"), " First ");
+        const second = yield* createNote(NoteId.make("a"), "Second");
+        expect((yield* Effect.flip(createNote(first.id, "Duplicate")))._tag).toBe("StorageFailure");
+        expect(
+          (yield* Effect.flip(renameNote(NoteId.make("unknown"), first.revision, "Draft")))._tag,
+        ).toBe("NoteNotFound");
+        const current = yield* renameNote(first.id, first.revision, " Saved ");
+        expect(current).toEqual({ id: "b", revision: 2, title: "Saved" });
+        expect(yield* Effect.flip(renameNote(first.id, first.revision, "Stale"))).toMatchObject({
+          _tag: "RevisionConflict",
+          current,
+        });
+        expect(yield* listNotes).toEqual([current, second]);
+      }).pipe(Effect.provide(layer), Effect.runPromise);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
 
 const events = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -66,6 +95,13 @@ test("a fresh database commits each audit event with its note and reopens withou
       { id: "one", title: "Renamed", revision: 2 },
     ]);
     await runtime.dispose();
+    // Leaving WAL requires exclusive access. A leaked connection would block it.
+    {
+      using probe = new DatabaseSync(filename);
+      expect(probe.prepare("PRAGMA journal_mode = DELETE").get()).toEqual({
+        journal_mode: "delete",
+      });
+    }
     runtime = open(filename);
     expect(await runtime.runPromise(listNotes)).toEqual([
       { id: "one", title: "Renamed", revision: 2 },
@@ -145,6 +181,48 @@ test("a failed migration blocks the store even when the old notes table is reada
     } finally {
       db.close();
     }
+  } finally {
+    await runtime.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  [
+    "future ID",
+    `CREATE INDEX note_event_history ON note_events (note_id, revision);
+    INSERT INTO effect_sql_migrations (migration_id, name) VALUES (2, 'event_history'), (75, 'future')`,
+  ],
+  ["foreign version", "PRAGMA user_version = 1"],
+  ["wrong name", "UPDATE effect_sql_migrations SET name = 'unknown'"],
+  [
+    "gap",
+    `CREATE INDEX note_event_history ON note_events (note_id, revision);
+    UPDATE effect_sql_migrations SET migration_id = 2, name = 'event_history'`,
+  ],
+  ["missing ledger", "DROP TABLE effect_sql_migrations"],
+  [
+    "unknown database",
+    "DROP TABLE effect_sql_migrations; DROP TABLE notes; DROP TABLE note_events; CREATE TABLE unrelated (id INT)",
+  ],
+  [
+    "missing index",
+    "INSERT INTO effect_sql_migrations (migration_id, name) VALUES (2, 'event_history')",
+  ],
+])("startup rejects %s without changing the schema", async (_, damage) => {
+  const directory = mkdtempSync(join(tmpdir(), "stack-history-"));
+  const filename = join(directory, "notes.sqlite");
+  const runtime = open(filename);
+  try {
+    seedVersionOne(filename);
+    using db = new DatabaseSync(filename);
+    db.exec(damage);
+    const schema = () => db.prepare("SELECT sql FROM sqlite_schema ORDER BY name").all();
+    const before = schema();
+    const journal = db.prepare("PRAGMA journal_mode").get();
+    await expect(runtime.runPromise(Effect.void)).rejects.toThrow(/migration/i);
+    expect(schema()).toEqual(before);
+    expect(db.prepare("PRAGMA journal_mode").get()).toEqual(journal);
   } finally {
     await runtime.dispose();
     rmSync(directory, { recursive: true, force: true });

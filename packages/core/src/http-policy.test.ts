@@ -1,17 +1,37 @@
 // Standalone adapter example. No external network, Notes database or live fallback.
-import { Data, Deferred, Effect, Fiber, Schedule, Schema } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { ByteSize, Data, Deferred, Effect, Fiber, Schedule, Schema, Stream } from "effect";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { expect, it } from "@effect/vitest";
 
 const ExportStatus = Schema.Struct({ status: Schema.Literals(["queued", "encoding", "ready"]) });
 const decode = Schema.decodeUnknownEffect(ExportStatus);
 
+class BodyTooLarge extends Data.TaggedError("BodyTooLarge") {}
+
+const readJson = (response: HttpClientResponse.HttpClientResponse) =>
+  response.stream.pipe(
+    Stream.limitBytes<HttpClientError.HttpClientError | BodyTooLarge, never>(
+      ByteSize.kibibytes(4),
+      () => Stream.fail(new BodyTooLarge()),
+    ),
+    Stream.decodeText(),
+    Stream.mkString,
+    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))),
+    Effect.catchTag("SchemaError", () =>
+      Effect.fail(
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.DecodeError({ request: response.request, response }),
+        }),
+      ),
+    ),
+  );
+
 const lookup = Effect.fn("export.lookup")(
   function* (path: string) {
     const client = yield* HttpClient.HttpClient;
     const response = yield* client.get(path);
-    const body = yield* response.json;
+    const body = yield* readJson(response);
     return (yield* decode(body)).status;
   },
   Effect.timeout("5 seconds"),
@@ -67,62 +87,102 @@ it.effect("a batch keeps expected item failures in order and propagates a malfor
   }),
 );
 
+const busyLookup = Effect.fnUntraced(function* (headers: Record<string, string> = {}) {
+  const started = yield* Deferred.make<void>();
+  let calls = 0;
+  const client = HttpClient.make((request) =>
+    Effect.gen(function* () {
+      calls++;
+      yield* Deferred.succeed(started, undefined);
+      return HttpClientResponse.fromWeb(request, new Response("busy", { status: 503, headers }));
+    }),
+  );
+  const task = lookup("https://export.invalid/busy").pipe(
+    Effect.provideService(HttpClient.HttpClient, reads(client)),
+    Effect.flip,
+  );
+  return { task, started: Deferred.await(started), calls: () => calls };
+});
+
 it.effect("a 503 starts fresh attempts after 100 and 200 ms, all within one deadline", () =>
   Effect.gen(function* () {
-    const started = yield* Deferred.make<void>();
-    let calls = 0;
-    const client = reads(
-      HttpClient.make((request) =>
-        Effect.gen(function* () {
-          calls++;
-          yield* Deferred.succeed(started, undefined);
-          return HttpClientResponse.fromWeb(request, new Response("busy", { status: 503 }));
-        }),
-      ),
-    );
-    const task = lookup("https://export.invalid/busy").pipe(
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.flip,
-    );
-    expect(calls).toBe(0);
+    const { task, started, calls } = yield* busyLookup();
+    expect(calls()).toBe(0);
     const fiber = yield* Effect.forkChild(task);
-    yield* Deferred.await(started);
+    yield* started;
     yield* TestClock.adjust(99);
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
     yield* TestClock.adjust(1);
-    expect(calls).toBe(2);
+    expect(calls()).toBe(2);
     yield* TestClock.adjust(200);
     expect((yield* Fiber.join(fiber))._tag).toBe("HttpClientError");
-    expect(calls).toBe(3);
+    expect(calls()).toBe(3);
   }),
 );
 
 it.effect("the lookup budget expires before a long Retry-After can resend", () =>
   Effect.gen(function* () {
-    const started = yield* Deferred.make<void>();
-    let calls = 0;
-    const client = reads(
-      HttpClient.make((request) =>
-        Effect.gen(function* () {
-          calls++;
-          yield* Deferred.succeed(started, undefined);
-          return HttpClientResponse.fromWeb(
-            request,
-            new Response("busy", { status: 503, headers: { "Retry-After": "30" } }),
-          );
-        }),
-      ),
-    );
-    const fiber = yield* lookup("https://export.invalid/busy").pipe(
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.flip,
-      Effect.forkChild,
-    );
-    yield* Deferred.await(started);
+    const { task, started, calls } = yield* busyLookup({ "Retry-After": "30" });
+    const fiber = yield* Effect.forkChild(task);
+    yield* started;
     yield* TestClock.adjust("5 seconds");
     expect((yield* Fiber.join(fiber))._tag).toBe("TimeoutError");
     yield* TestClock.adjust("30 seconds");
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
+  }),
+);
+
+it.effect("an oversized response stops before JSON acceptance", () =>
+  Effect.gen(function* () {
+    const response = Response.json({ status: "ready", padding: "😀".repeat(1024) });
+    const client = HttpClient.make((request) =>
+      Effect.succeed(HttpClientResponse.fromWeb(request, response)),
+    );
+    const error = yield* lookup("https://export.invalid/large").pipe(
+      Effect.provideService(HttpClient.HttpClient, reads(client)),
+      Effect.flip,
+    );
+    expect(error._tag).toBe("BodyTooLarge");
+  }),
+);
+
+it.effect("the deadline cancels an unfinished response body after headers", () =>
+  Effect.gen(function* () {
+    const reading = Promise.withResolvers<void>();
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: () => reading.resolve(),
+        cancel: () => {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const client = HttpClient.make((request) =>
+      Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))),
+    );
+    const fiber = yield* lookup("https://export.invalid/stalled").pipe(
+      Effect.provideService(HttpClient.HttpClient, reads(client)),
+      Effect.flip,
+      Effect.forkChild,
+    );
+    yield* Effect.promise(() => reading.promise);
+    yield* TestClock.adjust("5 seconds");
+    expect((yield* Fiber.join(fiber))._tag).toBe("TimeoutError");
+    expect(cancelled).toBe(true);
+  }),
+);
+
+it.effect("interrupting backoff cancels the pending retry", () =>
+  Effect.gen(function* () {
+    const { task, started, calls } = yield* busyLookup();
+    const fiber = yield* Effect.forkChild(task);
+    yield* started;
+    yield* TestClock.adjust(99);
+    yield* Fiber.interrupt(fiber);
+    yield* TestClock.adjust("5 seconds");
+    expect(calls()).toBe(1);
   }),
 );
 

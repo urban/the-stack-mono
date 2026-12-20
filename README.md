@@ -42,6 +42,8 @@ To explore the UI without running the backend, run `pnpm workbench` instead. If 
 
 You can also create a note with `pnpm notes create "First note"`. If a write loses its connection, refresh and check what was saved before repeating it.
 
+For scripts, invoke `node apps/cli/src/main.ts` with the same arguments. Successful `list` writes a JSON array to stdout. Successful `create` and `rename` each write one JSON note. Domain errors leave stdout empty, print a tag and a short explanation to stderr and exit with status 1. A `RevisionConflict` reports the current revision. Run `list` to inspect the title before retrying. The CLI can print diagnostics to stderr even when a command succeeds.
+
 ## How it works
 
 ```text
@@ -62,7 +64,7 @@ Start with [the specification](packages/core/src/contract.ts). Read `NotesOperat
 
 `@repo/core` exports `createNote`, `listNotes` and `renameNote` individually. The service and error schemas live in `@repo/core/contract` and the shared wire declarations in `@repo/core/protocol/rpc`. Creation and rename trim surrounding whitespace and require 1–120 UTF-16 code units after trimming. Internal newlines are valid. Delete would be a separate extension.
 
-The [ordered schema migrations](packages/db-sqlite/src/migrations.ts) use Effect SQL's `Migrator.fromRecord`. The adapter waits for `SqliteMigrator.run` before exposing the store. Migration 001 creates the notes and audit tables. Migration 002 adds a nonunique index on event history without rewriting records. Append new numbered migrations and preserve applied entries in `effect_sql_migrations`. Exercise upgrades against a copy of the old schema with data. A failed upgrade blocks readiness.
+The [ordered schema migrations](packages/db-sqlite/src/migrations.ts) use Effect SQL's `Migrator.fromRecord`. The adapter waits for `SqliteMigrator.run` before exposing the store. Migration 001 creates the notes and audit tables. Migration 002 adds a nonunique index on event history without rewriting records. Append new numbered migrations and preserve applied entries in `effect_sql_migrations`. Exercise upgrades against a copy of the old schema with data. The [startup checks](packages/db-sqlite/src/notes.ts) reserve the SQLite writer before inspecting the file. A new database must be empty. An existing one needs a contiguous prefix of the known migration IDs and names, readable Notes columns and the history index if migration 002 is recorded. A nonzero `user_version`, unknown history or failed upgrade blocks both the CLI operation and the server listener. Check which version wrote the file and inspect a backup before recovery. Never edit the ledger to force startup.
 
 Every create and rename inserts one `note_events` row with the note's `note_id`, resulting `revision` and normalized `title` in the same transaction as the note. A stale write or failed audit insert leaves both tables unchanged.
 
@@ -77,7 +79,7 @@ Ask the agent to show the specification before and after, the callers it affects
 | What data survives or leaves?        | Every accepted title remains in history. A conflict returns the current note, including its title. Review these choices before exposing a new interface.                                                                                 |
 | What happens after a lost reply?     | The [RPC test](tests/rpc-cli.test.ts) drops a real reply after a create. One note was committed. The [UI test](apps/web/src/NotesApp.test.ts) blocks another submission until refresh. Retrying a create with a new ID risks duplicates. |
 
-For outbound reads see the [HTTP policy example](packages/core/src/http-policy.test.ts). It uses controlled time and synthetic responses to verify lazy execution, bounded attempts, per-item recovery and a deadline that includes server-requested waits. Run `pnpm exec vitest run --project node packages/core/src/http-policy.test.ts`. This example runs independently of the Notes client.
+For outbound reads see the [HTTP policy example](packages/core/src/http-policy.test.ts). It uses controlled time and synthetic responses to verify lazy execution, bounded attempts, per-item recovery, a 4 KiB response limit and cancellation during backoff. The five-second deadline includes server-requested waits and body consumption. Run `pnpm exec vitest run --project node packages/core/src/http-policy.test.ts`. This example runs independently of the Notes client.
 
 ## Try a durable agent approval
 
@@ -123,14 +125,16 @@ Internal RPC evolves with this application. A stable public HTTP API would be a 
 | Invocation        | RPC handlers run in server invocation fibers; caller source is server-provided. A CLI invocation builds and closes its own runtime. Caller context is illustrative, not authentication. |
 | Operation         | A write owns its SQLite transaction. The note change and audit event commit together or roll back together. Spans enclose core and storage operations.                                  |
 
-SQLite's scoped client serializes transactions on its connection. Its busy timeout bounds lock waits across processes. Revision checking and writes share one transaction; a stale revision returns `RevisionConflict` with the current note. Storage failures become the supported `StorageFailure`, not a successful fallback. Migration failure prevents readiness. There is no detached background job or extra state-machine library: the Effect UI Model and guarded Message transitions govern this workflow.
+The server runs up to eight RPC handlers concurrently and rejects request bodies over 64 KiB with HTTP 413. This bounds each payload and active handlers. It does not cap the number of open connections or queued requests.
+
+SQLite serializes transactions on its connection. Each lock wait has a one-second busy timeout and can block the Node event loop. After migrating, the host enables write-ahead logging (WAL). Concurrent first launches can collide during that switch, so that setting alone gets up to two retries spaced 10 ms apart. A Notes write is never automatically replayed. Revision checking and writes share one transaction; a stale revision returns `RevisionConflict` with the current note. Storage failures become the supported `StorageFailure`, not a successful fallback. Migration failure prevents readiness. There is no detached background job or extra state-machine library: the Effect UI Model and guarded Message transitions govern this workflow.
 
 ## Local configuration
 
 `pnpm dev` starts the backend on loopback port **4323**, Vite on **4324**, and the development inspector on **4775**. Keep these servers local. Caller metadata provides context only. The example has no authentication.
 
 - `NOTES_PORT=5000 pnpm dev` changes both the backend listener and Vite’s `/rpc` and `/health` proxy targets. Choose a free port distinct from the frontend and inspector.
-- Set `NOTES_DB` to the same file path in both terminals to share a different database.
+- Set `NOTES_DB` to the same file path in both terminals to share a different database. Use a nonempty path without surrounding whitespace or a trailing slash. The hosts create missing parent directories. Configuration and startup errors identify the key or subsystem on stderr and stop startup.
 - `pnpm server` starts only the backend. `pnpm build` produces browser assets. Deployment is outside this example.
 
 ## UI workbench
@@ -200,15 +204,15 @@ pnpm test:lint
 
 The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` command without repairs on a temporary project. They require valid code to pass and check individual error codes for floating Effects, lost promises, missing services, hidden failures and unsafe assignments in source and tests.
 
-| Check                 | Evidence                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Core + Arbitrary      | Shared operations, invalid input, and schema-generated normalization properties through `@effect/vitest`.                                                          |
-| Story                 | Message transitions reject duplicate submits and stale outcomes, including a retry at the same revision.                                                           |
-| Scene                 | Rendered form eligibility follows Model state.                                                                                                                     |
-| Play                  | Real Commands execute against controlled implementations of production contracts.                                                                                  |
-| SQLite                | Real file initialization, v1 upgrade with history, blocked migration, stale revisions, audit rollback for create and rename, close and reopen.                     |
-| RPC + CLI + telemetry | Two real hosts share one database; RPC serializes a conflict; native OTLP emits spans from both hosts, including failed operations and parent-child relationships. |
-| Chromium              | Actual UI → RPC → core → SQLite, including keyboard input, draft recovery, conflict, discard and [a lost reply followed by refresh](tests/notes.browser.test.ts).  |
+| Check                 | Evidence                                                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core + Arbitrary      | Shared operations, invalid input, and schema-generated normalization properties through `@effect/vitest`.                                                         |
+| Story                 | Message transitions reject duplicate submits and stale outcomes, including a retry at the same revision.                                                          |
+| Scene                 | Rendered form eligibility follows Model state.                                                                                                                    |
+| Play                  | Real Commands execute against controlled implementations of production contracts.                                                                                 |
+| SQLite                | Shared memory and SQLite operations, v1 upgrade with history, rejection of unknown databases, competing writers, audit rollback and connection release.           |
+| RPC + CLI + telemetry | Real hosts share a database. Checks cover title limits, conflicts, busy locks, startup failure, shutdown, OTLP parentage and title exclusion.                     |
+| Chromium              | Actual UI → RPC → core → SQLite, including keyboard input, draft recovery, conflict, discard and [a lost reply followed by refresh](tests/notes.browser.test.ts). |
 
 For a narrower loop use `pnpm exec vitest run --project node`, `pnpm exec vitest run --project browser`, `pnpm typecheck`, or `pnpm lint`. Browser tests use temporary files and loopback ports **44319–44320**; leave those ports free. Playwright browsers are installed separately from package installation.
 
@@ -218,22 +222,35 @@ The Effect UI inspector appears as a corner button during `pnpm dev`. It shows m
 
 Hosts use Effect's native OTLP/HTTP JSON exporter. The default endpoint is **http://127.0.0.1:4318/v1/traces**. Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to a full traces URL to change it; this example does not read the generic OTLP endpoint or protocol variables. No hosted account or Maple SDK is required.
 
-Following the [Maple Local instructions](https://maple.dev/docs/local-mode/), install and start Maple in another terminal:
+Use a full HTTP or HTTPS URL without credentials or a fragment. Storage spans expose bounded reason tags such as `LockTimeoutError` in `storage.reason`. The adapter keeps raw driver messages and row values out of the spans. [Loopback tests](tests/rpc-cli.test.ts) check the complete OTLP bodies for sample titles and verify success, error status and parentage. These tests cover export. To check retrieval, use [Maple Local](https://maple.dev/docs/local-mode/) with disposable data.
+
+Install Maple once with `brew install Makisuo/tap/maple`. In one terminal start an offline in-memory instance on an unused loopback port.
 
 ```sh
-brew install Makisuo/tap/maple
-MAPLE_TELEMETRY=off maple start --offline --host 127.0.0.1 --port 4318 --data-dir .data/maple
+MAPLE_TELEMETRY=off maple start --offline --in-memory --host 127.0.0.1 --port 14318
 ```
 
-Then perform browser and CLI operations and inspect:
+In a second terminal at the repository root, point both the exporter and the queries at that instance. If you changed ports, adjust `MAPLE_LOCAL_URL` to match.
 
 ```sh
-MAPLE_TELEMETRY=off maple services --local
-MAPLE_TELEMETRY=off maple traces --local --service stack-server --since 15m
-MAPLE_TELEMETRY=off maple traces --local --service stack-cli --since 15m
+export MAPLE_TELEMETRY=off MAPLE_LOCAL_URL=http://127.0.0.1:14318
+export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="$MAPLE_LOCAL_URL/v1/traces"
+workspace=$(mktemp -d)
+export NOTES_DB="$workspace/notes.sqlite"
+note=$(node apps/cli/src/main.ts create "Trace example")
+id=$(node -p 'JSON.parse(process.argv[1]).id' "$note")
+node apps/cli/src/main.ts rename "$id" 1 "Saved"
+node apps/cli/src/main.ts rename "$id" 1 "Stale"
 ```
 
-Open the dashboard URL printed by Maple. Look for `notes.create`, `notes.rename`, and their `sqlite.notes.*` children. The conflict produces an error span. Export is batched once per second and flushed on normal scope shutdown. Tests capture and decode real OTLP HTTP payloads without requiring Maple. Backend traces and the UI message inspector are separate inspection surfaces in this slice; browser-to-backend distributed tracing and OTLP logs/metrics are not implemented.
+The last command should print `RevisionConflict` and exit with status 1. Run these queries to find the successful creation and failed rename.
+
+```sh
+maple traces --local --service stack-cli --since 15m --span-name notes.create
+maple traces --local --service stack-cli --since 15m --span-name notes.rename --errors
+```
+
+Open the dashboard printed by Maple and follow each operation to its `sqlite.notes.*` child. For server traces, start `pnpm dev` from the configured terminal, perform an operation in the browser and filter by `stack-server`. Export runs once per second with a flush on normal scope shutdown. Stop both hosts and Maple with Ctrl-C, remove the temporary workspace and close the configured shell. The UI inspector is separate. This example exports neither browser traces nor OTLP logs or metrics.
 
 ## Pins and provenance
 
