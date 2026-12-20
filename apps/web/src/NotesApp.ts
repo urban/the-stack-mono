@@ -153,8 +153,11 @@ export const NotesApp = Html.component({
     },
     Created: ($, { request, note }) => {
       const state = $.model.workspace;
-      if (state._tag !== "Creating" || request !== $.model.request || note.revision !== 1) {
+      if (state._tag !== "Creating" || request !== $.model.request) {
         return $.model;
+      }
+      if (note.revision !== 1) {
+        return $.evolve(uncertain(state));
       }
       const editor = dirty(state.editor) ? state.editor : editing(note);
       return $.evolve({
@@ -170,12 +173,11 @@ export const NotesApp = Html.component({
     },
     Renamed: ($, result) => {
       const state = pendingRename($.model, result);
-      if (
-        !state ||
-        result.note.id !== result.target ||
-        result.note.revision !== result.revision + 1
-      ) {
+      if (!state) {
         return $.model;
+      }
+      if (result.note.id !== result.target || result.note.revision !== result.revision + 1) {
+        return $.evolve(uncertain(state));
       }
       return $.evolve({
         workspace: Workspace.Ready({ ...state, editor: editing(result.note) }),
@@ -193,8 +195,9 @@ export const NotesApp = Html.component({
       }
       switch (error._tag) {
         case "RevisionConflict": {
-          if (error.current.id !== result.target || error.current.revision <= result.revision) {
-            return $.model;
+          // Restoring a workspace can make the authoritative revision lower than the draft's.
+          if (error.current.id !== result.target || error.current.revision === result.revision) {
+            return $.evolve(uncertain(state));
           }
           const editor = Editor.Conflict({
             note: error.current,
@@ -213,7 +216,7 @@ export const NotesApp = Html.component({
                 workspace: Workspace.Ready({ ...state, editor: Editor.Missing(state.editor) }),
                 notice: missingNotice,
               })
-            : $.model;
+            : $.evolve(uncertain(state));
         case "InvalidTitle":
         case "StorageFailure":
           return $.evolve(rejected(state, error));

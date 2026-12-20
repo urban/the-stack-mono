@@ -1,8 +1,10 @@
 import { Note, RevisionConflict } from "@repo/core/contract";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Case, Locator, Story, TestHost } from "effect/ui/testing";
 import { expect, test } from "vitest";
+import { AppLayers } from "./handlers.ts";
+import { notesFixtureLayer } from "./notesFixture.ts";
 import { notesCases } from "./NotesApp.cases.ts";
 import { Create, Message, Refresh, Rename, RequestId } from "./interaction.ts";
 import { NotesApp } from "./NotesApp.ts";
@@ -44,7 +46,7 @@ test("Story ignores duplicate submits and late rename outcomes, even on the same
       .keepPending(Rename)
       .send(Message.Renamed({ ...identity, request: first, note: current }))
       .send(Message.RenameFailed({ ...identity, request: first, error: "TimeoutError" }))
-      .send(Message.Renamed({ ...identity, request: third, note: other }))
+      .send(Message.Renamed({ ...identity, request: third, target: other.id, note: other }))
       .send(
         Message.RenameFailed({
           ...identity,
@@ -117,6 +119,30 @@ test("Play preserves the draft on a fixture conflict and saves it on retry", () 
     yield* play.expect(HtmlLocator.role("button", { name: "My roadmap draft" })).toExist();
   }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
 
+test("Play keeps both drafts and allows retry when the server has an earlier revision", () =>
+  Effect.gen(function* () {
+    const selected = decodeNote({ id: "restored", title: "Before restore", revision: 2 });
+    const restored = decodeNote({ ...selected, title: "Original", revision: 1 });
+    const cases = Case.make(NotesApp, {
+      restored: {
+        props: {},
+        messages: [Message.Selected({ note: selected })],
+        layer: AppLayers.pipe(Layer.provide(notesFixtureLayer([restored]))),
+      },
+    });
+    const play = yield* HtmlPlay.fromCase(cases.restored);
+    const save = HtmlLocator.role("button", { name: "Save title" });
+    yield* play.type(HtmlLocator.label("Note title"), "Next note");
+    yield* play.type(HtmlLocator.label("Rename title"), "Keep this edit");
+    yield* play.click(save);
+    yield* play.expect(Locator.text("Editing revision 1")).toExist();
+    yield* play.expect(Locator.text("Draft based on revision 2")).toExist();
+    yield* play.expect(HtmlLocator.label("Rename title")).toHaveValue("Keep this edit");
+    yield* play.click(save);
+    yield* play.expect(HtmlLocator.role("button", { name: "Keep this edit" })).toExist();
+    yield* play.expect(HtmlLocator.label("Note title")).toHaveValue("Next note");
+  }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
+
 test("an uncertain create blocks replay through failed and stale refreshes", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(NotesApp, props);
@@ -151,4 +177,49 @@ test("an uncertain create blocks replay through failed and stale refreshes", () 
     story.resolve(Refresh, Message.Refreshed({ request: third, notes: [note] }));
     expect(story.pending).toHaveLength(0);
     expect(story.model.workspace._tag).toBe("Ready");
+  }).pipe(Effect.scoped, Effect.runPromise));
+
+test("an impossible create acknowledgment preserves the drafts for reconciliation", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(NotesApp, props);
+    const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
+    const impossible = decodeNote({ id: "two", title: "New", revision: 2 });
+    story.loaded("notes", [selected]);
+    story
+      .send(Message.Selected({ note: selected }))
+      .send(Message.ChangedDraft({ title: "Local edit" }))
+      .send(Message.ChangedCreate({ title: "New" }))
+      .send(Message.SubmittedCreate())
+      .expectExact(Create.make({ request: first, title: "New" }));
+    story.resolve(Create, Message.Created({ request: first, note: impossible }));
+    expect(story.model.workspace._tag).toBe("RefreshRequired");
+    expect(story.model.workspace.createTitle).toBe("New");
+    expect(story.model.workspace.editor?.draft).toBe("Local edit");
+    story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
+    story.resolve(Refresh, Message.Refreshed({ request: second, notes: [selected] }));
+    expect(story.model.workspace._tag).toBe("Ready");
+  }).pipe(Effect.scoped, Effect.runPromise));
+
+test("a reply to the current rename containing the wrong note requires a refresh", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(NotesApp, props);
+    const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
+    const other = decodeNote({ id: "two", title: "Local edit", revision: 2 });
+    story.loaded("notes", [selected]);
+    story
+      .send(Message.Selected({ note: selected }))
+      .send(Message.ChangedDraft({ title: "Local edit" }))
+      .send(Message.SubmittedRename());
+    story.resolve(
+      Rename,
+      Message.Renamed({
+        request: first,
+        target: selected.id,
+        revision: selected.revision,
+        note: other,
+      }),
+    );
+    expect(story.model.workspace._tag).toBe("RefreshRequired");
+    expect(story.model.workspace.editor?.note).toEqual(selected);
+    expect(story.model.workspace.editor?.draft).toBe("Local edit");
   }).pipe(Effect.scoped, Effect.runPromise));
