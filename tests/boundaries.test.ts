@@ -58,6 +58,14 @@ test("type imports, re-exports and literal dynamic imports work without scanning
 });
 
 test.each([
+  ["apps/server/src/main.ts", 'import "effect/cluster"', /Cluster import/],
+  ["apps/cli/src/main.ts", 'import "@repo/host/review"', /Forbidden dependency/],
+  [
+    "packages/host/src/runtime.ts",
+    'import "@repo/db-sqlite/review-storage"',
+    /Forbidden dependency/,
+  ],
+  ["packages/core/src/review.ts", 'export * from "./review-handlers.ts"', /Non-declaration/],
   ["packages/core/src/notes.ts", 'export * from "effect/ui/html"', /Forbidden core import/],
   ["packages/core/src/notes.ts", 'import("node:fs")', /Forbidden runtime import/],
   ["packages/core/src/notes.ts", 'require("node:sqlite")', /Forbidden runtime import/],

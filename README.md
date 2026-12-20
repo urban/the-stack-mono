@@ -85,13 +85,20 @@ For outbound reads see the [HTTP policy example](packages/core/src/http-policy.t
 
 ## Try a durable agent approval
 
-Run `pnpm exec vitest run --project node tests/review.test.ts`. The [integration test](tests/review.test.ts) is a local harness that invokes an Effect AI toolkit without a model or external service. It closes and reopens an Effect Cluster runner on the same temporary SQLite file while a decision is pending.
+The [local harness](tests/review.test.ts) starts an Effect AI toolkit and a single Effect Cluster runner on disposable data. It creates a note titled **Original** at revision 1, approves **Roadmap** and checks for revision 2 and exactly one new history event. No model, credentials, external service or live Notes database are needed.
 
-1. Read the [proposal, workflow and tool declarations](packages/core/src/review.ts). The host binds a specific revision, proposed title, request ID, note, reviewer and expiry. The agent can call `RequestReview` and `ReviewStatus`.
-2. The [handlers](packages/core/src/review-handlers.ts) wait on a `DurableDeferred` with a durable deadline. Only the human handler can submit a decision. The test supplies the human identity and checks wrong reviewers, changed proposals, duplicate requests, decline and expiry.
-3. The [host](packages/host/src/review.ts) supplies `ClusterWorkflowEngine` over a single local runner. Its dedicated database retains workflow messages and replies, including the proposal. Keep user content out of traces and define retention before using real records.
+```sh
+pnpm exec vitest run --project node tests/review.test.ts
+```
 
-The example records a decision. It does not authenticate users or execute the proposed rename. A production host must authenticate the reviewer and recheck permission, expiry and the exact revision before committing an approved action. Ordinary Notes startup loads neither the runner nor its database. See [Agent workflows](https://the-stack.urbanfaubion.com/docs/concepts/agent-workflows).
+1. Read the [proposal and operation declarations](packages/core/src/review.ts) first. The host decodes a `ReviewRequest` and binds it to `reviewHandlers`. Changing the request ID, reviewer, note ID, expected revision, normalized title or absolute expiry creates a different execution. The target and title must round-trip through SQLite as well-formed Unicode.
+2. The model can call only `RequestReview` and `ReviewStatus`. `Requested` acknowledges submission. The [workflow](packages/core/src/review-handlers.ts) waits for a `DurableDeferred` or its deadline. Once status is `Waiting`, the trusted host calls `decideReview(proposal, actor, decision)` with the authenticated reviewer. One decision wins. A wrong actor, expired proposal, unauthorized approval or competing decision fails with `ReviewUnavailable`.
+3. `Approved` means the decision was saved. The trusted host calls `resumeReview(proposal)` to deliver that decision. The [writer](packages/db-sqlite/src/review-storage.ts) checks the exact proposal, current permission, expiry and revision. It calls the same core `renameNote` as the CLI and RPC server. Only `Renamed` confirms a committed receipt, note revision and event. `Declined`, `Expired`, `Denied`, `Stale` and `Missing` end the proposal without a rename.
+4. After interruption or `StorageFailure`, reopen the [runtime](packages/host/src/review.ts) with the same directory and current permission function. Check status for the original proposal. Repeat an uncertain submission under the same identity. Use `resumeReview` to redeliver an accepted decision, retry a suspended failure after repair or finish a missing checkpoint. Each Cluster delivery or poll has a five-second caller timeout. A lost reply leaves the outcome uncertain. The writer reads the receipt before trying any write. `Unknown` and `Failed` grant no authority.
+
+The previous workflow recorded decisions only. Its approvals cannot trigger the new workflow. The optional host now takes `reviewRuntime(directory, canRename)`. The directory must already exist. Keep its two files together across restarts. `cluster.sqlite` retains messages and replies, including proposals. In `notes.sqlite`, the [opt-in migration](packages/db-sqlite/src/review-migrations.ts) uses `review_migrations` and stores full proposals, decisions and terminal receipts in `rename_reviews`. Ordinary Notes migrations, the CLI and the server remain independent of Cluster.
+
+The test supplies the human identity and a synchronous local permission check. A deployed host needs authentication, access controls and a retention policy for both files. Keep titles and completion tokens out of telemetry and model results. The harness tests one runner at a time. See [Agent workflows](https://the-stack.urbanfaubion.com/docs/concepts/agent-workflows).
 
 ## Ownership
 

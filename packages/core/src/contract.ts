@@ -52,9 +52,10 @@ export class StorageFailure extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export class Caller extends Context.Service<Caller, { readonly source: "web" | "cli" | "test" }>()(
-  "@repo/core/Caller",
-) {}
+export class Caller extends Context.Service<
+  Caller,
+  { readonly source: "web" | "cli" | "test" | "review" }
+>()("@repo/core/Caller") {}
 
 // Accepted writes commit one revision and one history entry together.
 // On conflict return the current note and leave both tables untouched.

@@ -33,6 +33,9 @@ test("public inputs, successes, failures and required services stay narrow", () 
       Services
     >
   >();
+  type StoreRename = Parameters<typeof NotesStore.Service.rename>;
+  expectTypeOf<StoreRename>().toEqualTypeOf<[NoteId, NoteRevision, NoteTitle]>();
+  expectTypeOf<string>().not.toExtend<StoreRename[2]>();
   type StoreCreate = Parameters<typeof NotesStore.Service.create>;
   expectTypeOf<string>().not.toExtend<NoteId>();
   expectTypeOf<number>().not.toExtend<NoteRevision>();

@@ -164,6 +164,13 @@ const dependency = ({ project, file, runtime }: Source, specifier: string, typeO
   if (file === "packages/host/src/port.ts" && specifier !== "effect") {
     throw new Error("Port configuration must be standalone: " + edge);
   }
+  if (
+    runtime &&
+    /^effect\/cluster(\/|$)/.test(specifier) &&
+    file !== "packages/host/src/review.ts"
+  ) {
+    throw new Error("Cluster import outside the optional review host: " + edge);
+  }
   if (runtime && !local) {
     const key = builtin && specifier.startsWith("node:") ? "node:" : name;
     if (!runtimePackages.get(directory)?.includes(key)) {
@@ -205,6 +212,7 @@ const checkReachable = (graph: ReadonlyMap<string, ReadonlyArray<string>>, root:
     seen.add(file);
     if (
       (web && file.startsWith("packages/core/src/review")) ||
+      file.startsWith("packages/db-sqlite/src/review") ||
       (controlled && file === "apps/web/src/http.ts") ||
       file === "packages/host/src/review.ts"
     ) {

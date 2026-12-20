@@ -8,7 +8,9 @@ Separate specifications from implementations. Start with [the Notes contract](pa
 
 Require distinct branded domain types. Decode external values and rows with Schema. Keep drafts editable, validate in core and accept only `NoteTitle` at the store. Never cast a string or number to a brand. Preserve exact error and service types. Keep work lazy, clients scoped and deadlines and retry limits explicit. Reconcile lost replies before replay.
 
-Keep the [agent tools](packages/core/src/review.ts) separate from handlers and the optional Cluster host. Bind decisions to the exact proposal, authorized reviewer, revision and expiry. No agent tool can approve a request or see its token. Exercise restart, decline, duplicate delivery and expiry with a disposable database. Keep the normal CLI and server free of Cluster startup.
+Keep the [agent tools](packages/core/src/review.ts) separate from handlers and the optional Cluster host. Expose only request and status for a bound proposal. Only the trusted host can accept and deliver a human decision. Keep tokens and raw writes out of agent tools. Distinguish submission, durable acceptance and a committed rename.
+
+Recheck permission, expiry and the exact proposal inside the Notes writer. Commit the receipt, shared rename and history event together. Keep [review migrations](packages/db-sqlite/src/review-migrations.ts) opt-in and Cluster messages in a separate file. Keep the normal CLI and server free of Cluster startup. Exercise races, decline, expiry, failure and a [fresh runner after interruption](tests/review.test.ts) with disposable data. Verify one committed event after a lost reply.
 
 ## Implementation and verification
 
