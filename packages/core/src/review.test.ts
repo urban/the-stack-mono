@@ -3,7 +3,7 @@ import type { Effect } from "effect";
 import type { WorkflowEngine } from "effect/workflow";
 import { expect, expectTypeOf, test } from "vitest";
 import type { NoteId, NoteRevision, NoteTitle, StorageFailure } from "./contract.ts";
-import { ReviewRequest } from "./review.ts";
+import { ReviewRequest, reviewKey } from "./review.ts";
 import type {
   Decision,
   EpochMillis,
@@ -59,6 +59,12 @@ test("the host must bind a validated, normalized proposal", () => {
     title: "Next",
     expiresAt: 1000,
   };
+  const emoji = Schema.decodeSync(ReviewRequest)({
+    ...valid,
+    noteId: "note-📔",
+    title: "Roadmap 🎯",
+  });
+  expect(Schema.decodeSync(Schema.fromJsonString(ReviewRequest))(reviewKey(emoji))).toEqual(emoji);
   for (const invalid of [
     { requestId: "" },
     { reviewer: "" },

@@ -1,4 +1,4 @@
-import { Clock, Effect, Option, Schema } from "effect";
+import { Cause, Clock, Effect, Option, Predicate, Schema } from "effect";
 import { DurableClock, DurableDeferred } from "effect/workflow";
 import { StorageFailure } from "./contract.ts";
 import { renameNote } from "./notes.ts";
@@ -88,6 +88,17 @@ const delivery = <A, R>(effect: Effect.Effect<A, never, R>) =>
   effect.pipe(
     Effect.timeout("5 seconds"),
     Effect.mapError(() => new StorageFailure({ message: "Review delivery timed out." })),
+    // The Cluster engine promotes persistence errors to defects on execute
+    // and poll. Preserve every mixed cause, interruption and unrelated defect.
+    Effect.catchCauseIf(
+      (cause) =>
+        cause.reasons.length > 0 &&
+        cause.reasons.every(
+          (reason) =>
+            Cause.isDieReason(reason) && Predicate.isTagged(reason.defect, "PersistenceError"),
+        ),
+      () => Effect.fail(new StorageFailure({ message: "Review storage is unavailable." })),
+    ),
   );
 
 export const requestReview: ReviewOperations["request"] = Effect.fn("review.request")(function* (

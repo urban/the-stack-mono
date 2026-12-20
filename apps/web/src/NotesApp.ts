@@ -1,6 +1,6 @@
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
-import { isValidTitle, normalizeTitle } from "@repo/core";
+import { invalidTitleMessage, isValidTitle, normalizeTitle } from "@repo/core";
 import type { Note } from "@repo/core/contract";
 import { Button } from "./components/Button.ts";
 import {
@@ -267,7 +267,7 @@ export const NotesApp = Html.component({
     const { editor } = state;
     const titleHint = (title: string) =>
       title.length > 0 && !valid(title)
-        ? h.p.attr("role", "alert").children("Use a title between 1 and 120 characters.")
+        ? h.p.attr("role", "alert").children(invalidTitleMessage(title))
         : undefined;
     return h.main(
       h.header(

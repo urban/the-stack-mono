@@ -17,6 +17,7 @@ import {
 import type { CanRename, ReviewStatus } from "@repo/core/review";
 import {
   decideReview,
+  requestReview,
   resumeReview,
   reviewHandlers,
   reviewStatus,
@@ -339,4 +340,30 @@ test("Cluster completion cannot stand in for a missing Notes receipt", async () 
   expect(await h.runner.runPromise(checkpoint(request).pipe(until("Renamed")))).toBe("Renamed");
   h.db.exec("UPDATE rename_reviews SET outcome = NULL");
   expect(await h.runner.runPromise(call(request, "ReviewStatus"))).toEqual(["Failed"]);
+});
+
+test("Cluster storage failures are safe to report and the same proposal can recover", async () => {
+  const h = await harness();
+  const request = proposal();
+  await h.runner.runPromise(Effect.void);
+  using cluster = new DatabaseSync(join(h.directory, "cluster.sqlite"));
+  cluster.exec(
+    "CREATE TRIGGER fail_submission BEFORE INSERT ON cluster_messages BEGIN SELECT RAISE(ABORT, 'private fixture'); END",
+  );
+  const unavailable = { _tag: "StorageFailure", message: "Review storage is unavailable." };
+  const submission = await h.runner.runPromise(Effect.flip(requestReview(request)));
+  expect(submission).toMatchObject(unavailable);
+  cluster.exec("DROP TRIGGER fail_submission");
+  await h.request(request);
+  cluster.exec("ALTER TABLE cluster_replies RENAME TO unavailable_replies");
+  try {
+    const poll = await h.runner.runPromise(Effect.flip(reviewStatus(request)));
+    expect(poll).toMatchObject(unavailable);
+  } finally {
+    cluster.exec("ALTER TABLE unavailable_replies RENAME TO cluster_replies");
+  }
+  await h.runner.runPromise(approve(request));
+  await h.runner.runPromise(resumeReview(request));
+  expect(await h.waitFor(request, "Renamed")).toBe("Renamed");
+  expect(h.events()).toHaveLength(2);
 });

@@ -25,6 +25,13 @@ test.each(["memory", "sqlite"])(
     try {
       await Effect.gen(function* () {
         const first = yield* createNote(NoteId.make("b"), " First ");
+        expect(yield* Effect.flip(createNote(NoteId.make("bad"), "lone\ud800"))).toMatchObject({
+          _tag: "InvalidTitle",
+          message: "Use a title with valid Unicode text.",
+        });
+        expect((yield* Effect.flip(renameNote(first.id, first.revision, "lone\udfff")))._tag).toBe(
+          "InvalidTitle",
+        );
         const second = yield* createNote(NoteId.make("a"), "Second");
         expect((yield* Effect.flip(createNote(first.id, "Duplicate")))._tag).toBe("StorageFailure");
         expect(
@@ -37,6 +44,12 @@ test.each(["memory", "sqlite"])(
           current,
         });
         expect(yield* listNotes).toEqual([current, second]);
+        yield* createNote(NoteId.make("note-📔"), "Roadmap 🎯");
+        expect(yield* listNotes).toContainEqual({
+          id: "note-📔",
+          title: "Roadmap 🎯",
+          revision: 1,
+        });
       }).pipe(Effect.provide(layer), Effect.runPromise);
     } finally {
       rmSync(directory, { recursive: true, force: true });

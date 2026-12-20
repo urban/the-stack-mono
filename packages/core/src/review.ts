@@ -13,15 +13,12 @@ export const EpochMillis = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
 );
 export type EpochMillis = typeof EpochMillis.Type;
 
-// SQLite converts unpaired UTF-16 surrogates to replacement characters.
-// Never approve a target or title that would change during the write.
-const exactText = Schema.makeFilter((value: string) => value.isWellFormed());
 export const ReviewRequest = Schema.Struct({
   requestId: ReviewId,
   reviewer: ReviewerId,
-  noteId: NoteId.check(exactText),
+  noteId: NoteId,
   revision: NoteRevision,
-  title: NoteTitle.check(exactText),
+  title: NoteTitle,
   expiresAt: EpochMillis,
 });
 export type ReviewRequest = typeof ReviewRequest.Type;

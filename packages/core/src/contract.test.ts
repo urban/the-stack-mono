@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 import type { Effect } from "effect";
 import { expect, expectTypeOf, test } from "vitest";
-import { Note, NoteId, RenameInput } from "./contract.ts";
+import { Note, NoteId, NoteTitle, RenameInput } from "./contract.ts";
 import type {
   NoteRevision,
-  NoteTitle,
   Caller,
   InvalidTitle,
   NoteNotFound,
@@ -49,6 +48,8 @@ test("decoding distinguishes editable drafts from accepted records without chang
   expect(Schema.is(RenameInput)(input)).toBe(true);
   expect(Schema.is(Note)(input)).toBe(false);
   expect(Schema.is(NoteId)("")).toBe(false);
+  expect(Schema.is(NoteId)("note-\ud800")).toBe(false);
+  expect(Schema.is(NoteTitle)("lone\udfff")).toBe(false);
   for (const revision of [-1, 0, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     expect(Schema.is(RenameInput)({ ...input, revision })).toBe(false);
   }
