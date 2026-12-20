@@ -106,7 +106,7 @@ the-stack-mono/
 
 `apps` contains things you run. `packages` contains reusable code they use. Start new capabilities as cohesive modules in core. Extract more packages when ownership, dependency enforcement, reuse, or independent verification requires it.
 
-`NotesStore` is the **capability contract** requested by core operations. SQLite implements it. `NotesRpc` is the **transport contract** describing calls and serialized results/failures; handlers translate it into core operations. The web app imports browser-safe core exports and never loads SQLite, filesystem access, or host initialization. Core never imports providers or applications. The dependency checks cover literal module imports in production source; the browser build and real browser test provide additional evidence.
+`NotesStore` is the **capability contract** requested by core operations. SQLite implements it. `NotesRpc` is the **transport contract** describing calls and serialized results/failures; handlers translate it into core operations. The web app imports browser-safe core exports and never loads SQLite, filesystem access, or host initialization. Core never imports providers or applications. The [boundary checks](tests/boundaries.test.ts) follow imports through local source files and workspace exports. For example, re-exporting review handlers through `@repo/core` would make them reachable from the browser and fail the check.
 
 Each operation declares its own failures in [the RPC contract](packages/core/src/protocol/rpc.ts). Listing can fail with `StorageFailure`. Creating can also fail with `InvalidTitle`. Renaming adds `NoteNotFound` and `RevisionConflict`. The [browser client](apps/web/src/client.ts) derives these types from RPC and adds `RpcClientError` and `TimeoutError`. The [HTTP layer](apps/web/src/http.ts) makes one attempt per call and allows five seconds for a decoded response, including the [response body](tests/notes-client.test.ts). A timeout or lost reply can leave a committed write. Use **Refresh** to load the authoritative list before writing again. A matching title alone cannot identify which create succeeded.
 
@@ -185,9 +185,20 @@ pnpm exec playwright install chromium
 pnpm check
 ```
 
-The [GitHub Actions workflow](.github/workflows/check.yml) runs the same check on Linux for pull requests and pushes to `main`. It fails if automatic fixes change tracked files.
+Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/workflows/check.yml) runs the same gate on Linux for pull requests and pushes to `main`. It fails if automatic fixes change tracked files. The `main` branch requires a pull request and a passing GitHub Actions `check` job. No bypass is allowed.
 
-`pnpm check` formats, runs type-aware lint with the Cloudflare preset and Effect diagnostics, checks strict application types, builds the web app, and runs all tests. The pre-commit hook runs that same gate; review any automatic formatting/fixes before committing.
+This maintained repository installs Lefthook during `pnpm install` through its approved build and `prepare` script. The [pre-commit hook](lefthook.yml) runs `pnpm check` and stages repairs on already staged paths. Review the staged diff and preserve unrelated edits. Stop and resolve any restoration conflict.
+
+A new scaffold may already have hooks. Keep `allowBuilds.lefthook` set to `false` there and omit `prepare`. Run `pnpm exec lefthook install` only with authorization after confirming the Git root, checking `git config --get core.hooksPath` and inspecting existing hooks for conflicts.
+
+`pnpm check` formats, runs type-aware lint with the Cloudflare preset and Effect diagnostics, checks strict application types, builds the web app and runs all tests. To check the enforcement itself, run the following commands.
+
+```sh
+pnpm exec vitest run --project node tests/boundaries.test.ts
+pnpm test:lint
+```
+
+The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` command without repairs on a temporary project. They require valid code to pass and check individual error codes for floating Effects, lost promises, missing services, hidden failures and unsafe assignments in source and tests.
 
 | Check                 | Evidence                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -228,7 +239,7 @@ Open the dashboard URL printed by Maple. Look for `notes.create`, `notes.rename`
 
 [The default pnpm catalog](pnpm-workspace.yaml) owns exact registry pins. Every consuming manifest references them with `catalog:` and links internal packages with `workspace:*`. Declare runtime imports in each workspace's dependencies. Declare local test and build tools in its devDependencies. Core uses `@effect/vitest` with its Vitest peer. SQLite and web tests import Vitest directly. Web's Vite config uses the host port helper and Effect UI DevTools, whose Node server needs the optional `@effect/platform-node` peer. These stay outside browser runtime dependencies.
 
-The root owns workspace commands and integration tests, so its tools and test imports are development dependencies. Both the root dev launcher and web build use Vite. The boundary tests check literal imports, including tests and configs, against local declarations and enforce production dependency direction.
+The root owns workspace commands and integration tests, so its tools and test imports are development dependencies. Both the root dev launcher and web build use Vite. The [checker](tests/boundaries.ts) parses TypeScript and JavaScript imports, re-exports, literal dynamic imports and direct `require` calls, including tests and configs. Use explicit file extensions and literal module paths. It resolves packages from each importer and follows workspace files without running them. Runtime code cannot depend on a development entry. Web cases, tests and fixtures cannot reach [the live HTTP adapter](apps/web/src/http.ts). Root integration tests can exercise it. This graph stops at external packages and cannot detect arbitrary side effects such as direct calls to global `fetch`. Keep the browser and integration checks.
 
 The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
 

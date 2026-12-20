@@ -1,52 +1,8 @@
-import { readFileSync, globSync } from "node:fs";
-import { isBuiltin } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 import manifest from "../package.json" with { type: "json" };
 import { externalVersions, readWorkspace } from "../scripts/dependencies.ts";
-
-const policies = [
-  { directory: "packages/core", external: /^(?:effect(?:\/|$))/ },
-  {
-    directory: "packages/db-sqlite",
-    external: /^(?:effect(?:\/|$)|@repo\/core(?:\/|$)|@effect\/sql-sqlite-node(?:\/|$))/,
-  },
-  {
-    directory: "apps/web",
-    external: /^(?:effect(?:\/|$)|@repo\/core(?:\/|$))/,
-  },
-  {
-    directory: "packages/host",
-    external: /^(?:effect(?:\/|$)|node:|@repo\/(?:core|db-sqlite)(?:\/|$))/,
-  },
-  {
-    directory: "apps/server",
-    external:
-      /^(?:effect(?:\/|$)|node:|@repo\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
-  },
-  {
-    directory: "apps/cli",
-    external:
-      /^(?:effect(?:\/|$)|node:|@repo\/(?:core|host)(?:\/|$)|@effect\/platform-node(?:\/|$))/,
-  },
-];
-
-const imports = (file: string) => {
-  const source = readFileSync(file, "utf8");
-
-  return [...source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/g)].map(
-    (match) => {
-      const specifier = match[1];
-
-      if (!specifier) {
-        throw new Error(`Missing module specifier in ${file}`);
-      }
-
-      return specifier;
-    },
-  );
-};
+import { checkBoundaries, runtimePackages, workspaceSources } from "./boundaries.ts";
 
 const { projects, catalog } = readWorkspace();
 
@@ -54,9 +10,10 @@ test("all external dependencies resolve to exact pins, including workspace-only 
   const { dependencies, devDependencies } = externalVersions(catalog, projects);
   expect({ ...dependencies, ...devDependencies }).toEqual(catalog);
   expect(projects.map(({ directory }) => directory).sort()).toEqual(
-    [".", ...policies.map(({ directory }) => directory)].sort(),
+    [".", ...runtimePackages.keys()].sort(),
   );
-  expect(manifest.scripts.lint).toContain("--tsrs-lint=" + catalog.tsrs + " ");
+  expect(manifest.scripts.lint).toContain("pnpm lint:types --fix .");
+  expect(manifest.scripts["lint:types"]).toContain("--tsrs-lint=" + catalog.tsrs + " ");
 });
 
 const pkg = (effect: string) => ({ name: "consumer", dependencies: { effect } });
@@ -69,60 +26,89 @@ test("rejects version drift and nonlocal internal links", () => {
   ).toThrow(/workspace:/);
 });
 
-for (const { directory, dependencies, devDependencies } of projects) {
-  test(directory + " owns its imports and respects dependency direction", () => {
-    const policy = policies.find((entry) => entry.directory === directory);
-    const patterns =
-      directory === "."
-        ? ["*.config.ts", "tests/**/*.ts", "scripts/**/*.ts", "tooling/**/*.ts"]
-        : ["src/**/*.ts", "*.config.ts"];
-    for (const path of globSync(patterns, { cwd: directory })) {
-      const file = join(directory, path);
-      const runtime = path.startsWith("src/") && !path.endsWith(".test.ts");
-      for (const specifier of imports(file)) {
-        if (!specifier.startsWith(".") && !isBuiltin(specifier)) {
-          const name = specifier
-            .split("/")
-            .slice(0, specifier.startsWith("@") ? 2 : 1)
-            .join("/");
-          const declared = dependencies?.[name] ?? (runtime ? undefined : devDependencies?.[name]);
-          if (!declared) {
-            throw new Error(file + " must declare " + name);
-          }
-        }
-        if (!runtime) {
-          continue;
-        }
-        if (!policy) {
-          throw new Error("Missing dependency direction for " + directory);
-        }
-        const target = specifier.startsWith(".")
-          ? relative(process.cwd(), resolve(dirname(file), specifier))
-          : undefined;
-        const allowed =
-          target === undefined
-            ? policy.external.test(specifier)
-            : target.startsWith(`${policy.directory}/`);
+const sources = workspaceSources(projects);
 
-        expect(allowed, `${file} → ${specifier}`).toBe(true);
-      }
-    }
-  });
-}
+// Exercise the real declarations, package exports and source graph without editing the checkout.
+const check = (examples: Readonly<Record<string, string>> = {}) =>
+  checkBoundaries(
+    sources.map((entry) => ({ ...entry, source: examples[entry.file] ?? entry.source })),
+  );
 
-// Read the specification without evaluating providers or importing the implementation.
-// Keep the allowed local graph closed, including re-exports through another entry.
-test("the independently importable specifications only depend on declarations", () => {
-  const contracts = new Map([
-    ["contract.ts", ["effect"]],
-    ["protocol/rpc.ts", ["effect", "effect/rpc", "../contract.ts"]],
-    ["review.ts", ["effect", "effect/ai", "effect/workflow", "./contract.ts"]],
-  ]);
-  for (const [entry, allowed] of contracts) {
-    const specifiers = imports(join("packages/core/src", entry));
-    expect(specifiers.length).toBeGreaterThan(0);
-    for (const specifier of specifiers) {
-      expect(allowed).toContain(specifier);
-    }
-  }
+test("workspace imports resolve through local declarations and supported entry points", () => {
+  expect(() => check()).not.toThrow();
+});
+
+test("type imports, re-exports and literal dynamic imports work without scanning inert text", () => {
+  expect(() =>
+    check({
+      "apps/web/src/notesFixture.ts": `
+      // import "./http.ts"
+      export const label = 'from "@repo/core/review-handlers"';
+      export type { Note } from "@repo/core/contract";
+      export const load = () => import(/* lazy */ "@repo/core/testing");
+    `,
+    }),
+  ).not.toThrow();
+});
+
+test.each([
+  ["packages/core/src/notes.ts", 'export * from "effect/ui/html"', /Forbidden core import/],
+  ["packages/core/src/notes.ts", 'import("node:fs")', /Forbidden runtime import/],
+  ["packages/core/src/notes.ts", 'require("node:sqlite")', /Forbidden runtime import/],
+  ["packages/core/src/notes.ts", 'import "vitest"', /must declare vitest in dependencies/],
+  ["packages/core/src/notes.ts", 'import "../../../apps/web/src/handlers.ts"', /Cross-workspace/],
+  [
+    "apps/web/src/handlers.ts",
+    'import "@effect/platform-node"',
+    /must declare @effect\/platform-node/,
+  ],
+  ["apps/web/src/handlers.ts", 'import "@repo/db-sqlite"', /must declare @repo\/db-sqlite/],
+  ["apps/web/src/handlers.ts", 'import "@repo/host"', /must declare @repo\/host/],
+  [
+    "apps/web/src/handlers.ts",
+    'export * from "@repo/core/src/notes.ts"',
+    /not defined by "exports"/,
+  ],
+  ["apps/web/src/handlers.ts", 'export * from "@repo/core/review-handlers"', /review-handlers\.ts/],
+  ["packages/core/src/protocol/rpc.ts", 'export * from "../notes.ts"', /Non-declaration/],
+  ["packages/core/src/testing.ts", 'import "./review-handlers.ts"', /Non-declaration/],
+  ["apps/web/src/NotesApp.cases.ts", 'import("./http.ts")', /Forbidden dependency/],
+  ["apps/web/src/NotesApp.test.ts", 'import("./http.ts")', /Forbidden dependency/],
+  ["apps/web/src/client.ts", 'import "./http.ts"', /Non-declaration/],
+  ["apps/web/src/client.ts", 'import { RpcClient } from "effect/rpc"', /Web transport/],
+  ["apps/web/src/interaction.ts", 'export * from "./handlers.ts"', /Non-declaration/],
+  ["apps/web/src/notesFixture.ts", 'import "effect/http"', /Web transport/],
+  ["apps/web/src/notesFixture.ts", 'import("effect/rpc/RpcClient")', /Web transport/],
+  [
+    "apps/web/src/handlers.ts",
+    'import "../vite.config.ts"',
+    /Runtime depends on a development entry/,
+  ],
+  ["apps/web/vite.config.ts", 'import "@repo/host"', /Host import outside/],
+  ["packages/host/src/port.ts", 'export * from "./runtime.ts"', /must be standalone/],
+  ["apps/web/src/handlers.ts", 'import "effect/sql"', /Forbidden browser import/],
+  [
+    "apps/web/src/handlers.ts",
+    "export const load = (name: string) => import(name)",
+    /literal import/,
+  ],
+] as const)("rejects %s containing %s", (file, source, failure) => {
+  expect(() => check({ [file]: source })).toThrow(failure);
+});
+
+test("browser imports cannot reach internal handlers through a public core export", () => {
+  expect(() =>
+    check({
+      "packages/core/src/notes.ts": 'export * from "./review-handlers.ts"',
+    }),
+  ).toThrow(/apps\/web.*notes\.ts → packages\/core\/src\/review-handlers\.ts/);
+});
+
+test("a fixture cannot load the live client through a local re-export", () => {
+  expect(() =>
+    check({
+      "apps/web/src/notesFixture.ts": 'export * from "./main.ts"',
+      "apps/web/src/main.ts": "export const load = () => import(/* lazy */ `./http.ts`)",
+    }),
+  ).toThrow(/notesFixture\.ts → apps\/web\/src\/main\.ts → apps\/web\/src\/http\.ts/);
 });
