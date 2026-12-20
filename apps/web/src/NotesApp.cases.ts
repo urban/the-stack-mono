@@ -1,10 +1,16 @@
-import { Layer } from "effect";
+import { Note } from "@repo/core/contract";
+import { Layer, Schema } from "effect";
 import { Case } from "effect/ui/testing";
 import { AppLayers, Message, NotesApp } from "./NotesApp.ts";
 import { notesFixtureLayer } from "./notesFixture.ts";
 
-const roadmap = { id: "roadmap", title: "Roadmap", revision: 1 };
-const currentRoadmap = { ...roadmap, title: "Roadmap from another editor", revision: 2 };
+const decodeNote = Schema.decodeSync(Note);
+const roadmap = decodeNote({ id: "roadmap", title: "Roadmap", revision: 1 });
+const currentRoadmap = decodeNote({
+  ...roadmap,
+  title: "Roadmap from another editor",
+  revision: 2,
+});
 
 export const notesCases = Case.make(NotesApp, {
   empty: { props: {}, layer: AppLayers.pipe(Layer.provide(notesFixtureLayer())) },

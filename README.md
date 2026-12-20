@@ -56,13 +56,36 @@ Browser (Effect UI)         Terminal (Effect CLI)
                     SQLite
 ```
 
-Start with [the core operations](packages/core/src/notes.ts). Both [the RPC handlers](apps/server/src/server.ts) and [the CLI](apps/cli/src/main.ts) call them. The [SQLite adapter](packages/db-sqlite/src/notes.ts) checks revisions and commits each change with its audit event.
+Start with [the specification](packages/core/src/contract.ts). Read `NotesOperations` for the inputs, success, expected failures and required services of each operation. Check the [RPC declarations](packages/core/src/protocol/rpc.ts) for what reaches the browser and the [migrations](packages/db-sqlite/src/migrations.ts) for what remains on disk. Then open [the core operations](packages/core/src/notes.ts). Both [the RPC handlers](apps/server/src/server.ts) and [the CLI](apps/cli/src/main.ts) call them. The [SQLite adapter](packages/db-sqlite/src/notes.ts) checks revisions and commits each change with its audit event.
 
 `@repo/core` exports `createNote`, `listNotes` and `renameNote` individually. The service and error schemas live in `@repo/core/contract` and the shared wire declarations in `@repo/core/protocol/rpc`. Creation and rename trim surrounding whitespace and require 1–120 UTF-16 code units after trimming. Internal newlines are valid. Delete would be a separate extension.
 
 The [ordered schema migrations](packages/db-sqlite/src/migrations.ts) use Effect SQL's `Migrator.fromRecord`. The adapter waits for `SqliteMigrator.run` before exposing the store. Migration 001 creates the notes and audit tables. Migration 002 adds a nonunique index on event history without rewriting records. Append new numbered migrations and preserve applied entries in `effect_sql_migrations`. Exercise upgrades against a copy of the old schema with data. A failed upgrade blocks readiness.
 
 Every create and rename inserts one `note_events` row with the note's `note_id`, resulting `revision` and normalized `title` in the same transaction as the note. A stale write or failed audit insert leaves both tables unchanged.
+
+## Review a change with an agent
+
+Ask the agent to show the specification before and after, the callers it affects and evidence for one success and one failure. Here is what to look for on a rename.
+
+| Review question                      | Where to check                                                                                                                                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can a draft reach storage unchecked? | [The contract](packages/core/src/contract.ts) distinguishes `RenameInput` from an accepted `Note`. Core trims the string and verifies `NoteTitle`. The store requires that brand.                                                        |
+| Can an ID and a title be mixed up?   | [Type tests](packages/core/src/contract.test.ts) keep `NoteId`, `NoteRevision` and `NoteTitle` distinct. The CLI, RPC and database decode raw values with Schema. Wire values remain strings and numbers.                                |
+| What data survives or leaves?        | Every accepted title remains in history. A conflict returns the current note, including its title. Review these choices before exposing a new interface.                                                                                 |
+| What happens after a lost reply?     | The [RPC test](tests/rpc-cli.test.ts) drops a real reply after a create. One note was committed. The [UI test](apps/web/src/NotesApp.test.ts) blocks another submission until refresh. Retrying a create with a new ID risks duplicates. |
+
+For outbound reads see the [HTTP policy example](packages/core/src/http-policy.test.ts). It uses controlled time and synthetic responses to verify lazy execution, bounded attempts, per-item recovery and a deadline that includes server-requested waits. Run `pnpm exec vitest run --project node packages/core/src/http-policy.test.ts`. This example runs independently of the Notes client.
+
+## Try a durable agent approval
+
+Run `pnpm exec vitest run --project node tests/review.test.ts`. The [integration test](tests/review.test.ts) is a local harness that invokes an Effect AI toolkit without a model or external service. It closes and reopens an Effect Cluster runner on the same temporary SQLite file while a decision is pending.
+
+1. Read the [proposal, workflow and tool declarations](packages/core/src/review.ts). The host binds a specific revision, proposed title, request ID, note, reviewer and expiry. The agent can call `RequestReview` and `ReviewStatus`.
+2. The [handlers](packages/core/src/review-handlers.ts) wait on a `DurableDeferred` with a durable deadline. Only the human handler can submit a decision. The test supplies the human identity and checks wrong reviewers, changed proposals, duplicate requests, decline and expiry.
+3. The [host](packages/host/src/review.ts) supplies `ClusterWorkflowEngine` over a single local runner. Its dedicated database retains workflow messages and replies, including the proposal. Keep user content out of traces and define retention before using real records.
+
+The example records a decision. It does not authenticate users or execute the proposed rename. A production host must authenticate the reviewer and recheck permission, expiry and the exact revision before committing an approved action. Ordinary Notes startup loads neither the runner nor its database. See [Agent workflows](https://the-stack.urbanfaubion.com/docs/concepts/agent-workflows).
 
 ## Ownership
 

@@ -2,7 +2,7 @@ import { Effect, Layer, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Note } from "@repo/core/contract";
+import { Note, NoteRevision, RenameInput } from "@repo/core/contract";
 import { NotesClient } from "./client.ts";
 import { Button } from "./components/Button.ts";
 
@@ -45,7 +45,7 @@ export const Message = UiSchema.TaggedEnum({
 export const Model = Schema.Struct({
   createTitle: Schema.String,
   selected: Schema.NullOr(Note),
-  draftBaseRevision: Schema.NullOr(Schema.Number),
+  draftBaseRevision: Schema.NullOr(NoteRevision),
   draft: Schema.String,
   phase: Schema.Literals([
     "idle",
@@ -88,7 +88,7 @@ export class Create extends Command.Service<Create>()("notes/Create", {
 }
 
 export class Rename extends Command.Service<Rename>()("notes/Rename", {
-  args: { note: Note },
+  args: { note: RenameInput },
   success: Message,
   invalidates: () => [NotesTag],
 }) {

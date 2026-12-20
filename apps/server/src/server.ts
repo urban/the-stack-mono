@@ -5,13 +5,15 @@ import { RpcSerialization, RpcServer } from "effect/rpc";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { createNote, listNotes, renameNote } from "@repo/core";
+import { NoteId } from "@repo/core/contract";
 import { NotesRpc } from "@repo/core/protocol/rpc";
 import { localServices } from "@repo/host";
 import manifest from "../package.json" with { type: "json" };
 
 const Handlers = NotesRpc.toLayer({
   ListNotes: () => listNotes,
-  CreateNote: (payload) => createNote(randomUUID(), payload.title),
+  CreateNote: (payload) =>
+    Effect.suspend(() => createNote(NoteId.make(randomUUID()), payload.title)),
   RenameNote: (payload) => renameNote(payload.id, payload.revision, payload.title),
 });
 

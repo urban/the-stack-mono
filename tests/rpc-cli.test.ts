@@ -15,6 +15,7 @@ import type {
   StorageFailure,
 } from "@repo/core/contract";
 import type { NotesClient } from "../apps/web/src/client.ts";
+import { NoteId, NoteRevision } from "@repo/core/contract";
 import { NotesRpc } from "@repo/core/protocol/rpc";
 import { collectTraces } from "./trace-collector.ts";
 import cli from "../apps/cli/package.json" with { type: "json" };
@@ -67,7 +68,11 @@ test("RPC and CLI use the same operations and persisted data", async () => {
       const invalid = yield* Effect.flip(client.CreateNote({ title: "   " }));
       expect(invalid._tag).toBe("InvalidTitle");
       const missing = yield* Effect.flip(
-        client.RenameNote({ id: "missing", revision: 1, title: "Draft" }),
+        client.RenameNote({
+          id: NoteId.make("missing"),
+          revision: NoteRevision.make(1),
+          title: "Draft",
+        }),
       );
       expect(missing).toMatchObject({ _tag: "NoteNotFound", id: "missing" });
 
@@ -100,11 +105,37 @@ test("RPC and CLI use the same operations and persisted data", async () => {
       const client = yield* RpcClient.make(NotesRpc);
 
       return yield* client
-        .RenameNote({ id: created.id, revision: 1, title: "Stale browser draft" })
+        .RenameNote({ id: created.id, revision: created.revision, title: "Stale browser draft" })
         .pipe(Effect.catchTag("RevisionConflict", (conflict) => Effect.succeed(conflict.current)));
     }).pipe(Effect.provide(clientLayer), Effect.scoped, Effect.runPromise);
 
     expect(current).toEqual(notes[0]);
+
+    // Lose the reply only after the actual server has committed and returned the result.
+    let sends = 0;
+    const loseReply: typeof fetch = async (input, init) => {
+      sends++;
+      const response = await fetch(input, init);
+      await response.text();
+      throw new TypeError("Lost acknowledgment");
+    };
+    const lost = await Effect.gen(function* () {
+      const client = yield* RpcClient.make(NotesRpc);
+      return yield* Effect.flip(client.CreateNote({ title: "Unacknowledged" }));
+    }).pipe(
+      Effect.provide(clientLayer),
+      Effect.provideService(FetchHttpClient.Fetch, loseReply),
+      Effect.scoped,
+      Effect.timeout("3 seconds"),
+      Effect.runPromise,
+    );
+    expect(lost._tag).toBe("RpcClientError");
+    expect(sends).toBe(1);
+    const reconciled = await Effect.gen(function* () {
+      const client = yield* RpcClient.make(NotesRpc);
+      return yield* client.ListNotes();
+    }).pipe(Effect.provide(clientLayer), Effect.scoped, Effect.runPromise);
+    expect(reconciled.map((item) => item.title)).toEqual(["From CLI", "Unacknowledged"]);
   } finally {
     await server.dispose();
     await collector.close();

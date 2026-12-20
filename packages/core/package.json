@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./review-handlers": "./src/review-handlers.ts",
+    "./review": "./src/review.ts",
     ".": "./src/notes.ts",
     "./contract": "./src/contract.ts",
     "./protocol/rpc": "./src/protocol/rpc.ts",

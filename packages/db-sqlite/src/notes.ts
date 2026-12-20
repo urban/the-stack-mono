@@ -5,6 +5,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node";
 import {
   Note,
   NoteNotFound,
+  NoteRevision,
   NotesStore,
   RevisionConflict,
   StorageFailure,
@@ -13,7 +14,7 @@ import { migrations } from "./migrations.ts";
 
 const failure = () => new StorageFailure({ message: "The local database operation failed." });
 const decode = Schema.decodeUnknownEffect(Schema.Array(Note));
-const rows = (statement: Statement.Statement<Note>) =>
+const rows = (statement: Statement.Statement<object>) =>
   statement.pipe(Effect.flatMap(decode), Effect.mapError(failure));
 
 const StoreLive = Layer.effect(
@@ -22,7 +23,7 @@ const StoreLive = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
 
     return NotesStore.of({
-      list: rows(sql<Note>`SELECT id, title, revision FROM notes ORDER BY rowid`).pipe(
+      list: rows(sql`SELECT id, title, revision FROM notes ORDER BY rowid`).pipe(
         Effect.withSpan("sqlite.notes.list"),
       ),
       create: (id, title) =>
@@ -36,7 +37,7 @@ const StoreLive = Layer.effect(
                 Effect.mapError(failure),
               );
 
-              return { id, title, revision: 1 };
+              return { id, title, revision: NoteRevision.make(1) };
             }),
           )
           .pipe(Effect.mapError(failure), Effect.withSpan("sqlite.notes.create")),
@@ -45,24 +46,27 @@ const StoreLive = Layer.effect(
           .withTransaction(
             Effect.gen(function* () {
               const current = (yield* rows(
-                sql<Note>`SELECT id, title, revision FROM notes WHERE id = ${id}`,
+                sql`SELECT id, title, revision FROM notes WHERE id = ${id}`,
               ))[0];
 
               if (!current) {
-                return yield* Effect.fail(new NoteNotFound({ id }));
+                return yield* new NoteNotFound({ id });
               }
 
               if (current.revision !== revision) {
-                return yield* Effect.fail(new RevisionConflict({ current }));
+                return yield* new RevisionConflict({ current });
               }
+              const next = yield* NoteRevision.makeEffect(revision + 1).pipe(
+                Effect.mapError(failure),
+              );
               yield* sql`UPDATE notes SET title = ${title}, revision = revision + 1 WHERE id = ${id} AND revision = ${revision}`.pipe(
                 Effect.mapError(failure),
               );
-              yield* sql`INSERT INTO note_events (note_id, revision, title) VALUES (${id}, ${revision + 1}, ${title})`.pipe(
+              yield* sql`INSERT INTO note_events (note_id, revision, title) VALUES (${id}, ${next}, ${title})`.pipe(
                 Effect.mapError(failure),
               );
 
-              return { id, title, revision: revision + 1 };
+              return { id, title, revision: next };
             }),
           )
           .pipe(

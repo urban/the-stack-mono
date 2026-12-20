@@ -1,5 +1,12 @@
 import { Effect, Layer } from "effect";
-import { Caller, NoteNotFound, NotesStore, RevisionConflict, StorageFailure } from "./contract.ts";
+import {
+  Caller,
+  NoteNotFound,
+  NoteRevision,
+  NotesStore,
+  RevisionConflict,
+  StorageFailure,
+} from "./contract.ts";
 import type { Note } from "./contract.ts";
 
 export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
@@ -17,7 +24,7 @@ export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
               if (notes.has(id)) {
                 return Effect.fail(new StorageFailure({ message: "Identity already exists." }));
               }
-              const note = { id, title, revision: 1 };
+              const note = { id, title, revision: NoteRevision.make(1) };
               notes.set(id, note);
 
               return Effect.succeed(note);
@@ -27,13 +34,16 @@ export const notesTestLayer = (initial: ReadonlyArray<Note> = []) =>
               const current = notes.get(id);
 
               if (!current) {
-                return yield* Effect.fail(new NoteNotFound({ id }));
+                return yield* new NoteNotFound({ id });
               }
 
               if (current.revision !== revision) {
-                return yield* Effect.fail(new RevisionConflict({ current }));
+                return yield* new RevisionConflict({ current });
               }
-              const note = { id, title, revision: revision + 1 };
+              const next = yield* NoteRevision.makeEffect(revision + 1).pipe(
+                Effect.mapError(() => new StorageFailure({ message: "Revision limit reached." })),
+              );
+              const note = { id, title, revision: next };
               notes.set(id, note);
 
               return note;

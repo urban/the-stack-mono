@@ -1,3 +1,4 @@
+import { NoteId, NoteRevision } from "@repo/core/contract";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { SqlClient } from "effect/sql";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -35,10 +36,12 @@ test("a fresh database commits each audit event with its note and reopens withou
   let runtime = open(filename);
 
   try {
-    const note = await runtime.runPromise(createNote("one", "  Saved "));
+    const note = await runtime.runPromise(createNote(NoteId.make("one"), "  Saved "));
     expect(await runtime.runPromise(history)).toEqual(applied);
-    await runtime.runPromise(renameNote(note.id, 1, " Renamed  "));
-    expect(await runtime.runPromise(Effect.flip(renameNote(note.id, 1, "Stale")))).toMatchObject({
+    await runtime.runPromise(renameNote(note.id, NoteRevision.make(1), " Renamed  "));
+    expect(
+      await runtime.runPromise(Effect.flip(renameNote(note.id, NoteRevision.make(1), "Stale"))),
+    ).toMatchObject({
       _tag: "RevisionConflict",
       current: { id: "one", title: "Renamed", revision: 2 },
     });
@@ -49,10 +52,15 @@ test("a fresh database commits each audit event with its note and reopens withou
       }),
     );
     expect(
-      (await runtime.runPromise(Effect.flip(createNote("rollback", "Not persisted"))))._tag,
+      (await runtime.runPromise(Effect.flip(createNote(NoteId.make("rollback"), "Not persisted"))))
+        ._tag,
     ).toBe("StorageFailure");
     expect(
-      (await runtime.runPromise(Effect.flip(renameNote(note.id, 2, "Not persisted"))))._tag,
+      (
+        await runtime.runPromise(
+          Effect.flip(renameNote(note.id, NoteRevision.make(2), "Not persisted")),
+        )
+      )._tag,
     ).toBe("StorageFailure");
     expect(await runtime.runPromise(listNotes)).toEqual([
       { id: "one", title: "Renamed", revision: 2 },
@@ -108,7 +116,7 @@ test("upgrading v1 indexes event history while preserving notes and past revisio
         }),
       ),
     ).toEqual([{ name: "note_id" }, { name: "revision" }]);
-    await runtime.runPromise(renameNote("existing", 2, "Third"));
+    await runtime.runPromise(renameNote(NoteId.make("existing"), NoteRevision.make(2), "Third"));
     expect(await runtime.runPromise(events)).toEqual([
       { note_id: "existing", revision: 1, title: "First" },
       { note_id: "existing", revision: 2, title: "Second" },
@@ -137,6 +145,26 @@ test("a failed migration blocks the store even when the old notes table is reada
     } finally {
       db.close();
     }
+  } finally {
+    await runtime.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("invalid stored data fails decoding before a note can leave the provider", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "stack-invalid-"));
+  const filename = join(directory, "notes.sqlite");
+  const runtime = open(filename);
+  try {
+    seedVersionOne(filename);
+    const db = new DatabaseSync(filename);
+    try {
+      db.exec("UPDATE notes SET title = '   '");
+    } finally {
+      db.close();
+    }
+    const failure = await runtime.runPromise(Effect.flip(listNotes));
+    expect(failure._tag).toBe("StorageFailure");
   } finally {
     await runtime.dispose();
     rmSync(directory, { recursive: true, force: true });

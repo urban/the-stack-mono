@@ -1,3 +1,4 @@
+import { NoteRevision } from "@repo/core/contract";
 import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { page } from "vitest/browser";
@@ -54,7 +55,11 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
           );
         await expect.element(page.getByText("Editing revision 4", { exact: true })).toBeVisible();
       });
-      const latest = yield* client.rename({ ...remote, revision: 4, title: "Latest title" });
+      const latest = yield* client.rename({
+        ...remote,
+        revision: NoteRevision.make(4),
+        title: "Latest title",
+      });
       const refresh = page.getByRole("button", { name: "Refresh", exact: true });
       const editor = page.getByLabelText("Rename title");
       yield* Effect.promise(async () => {

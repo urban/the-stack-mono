@@ -1,3 +1,4 @@
+import { NoteId } from "./contract.ts";
 import { Arbitrary, Effect, Schema } from "effect";
 import { expect, it } from "@effect/vitest";
 import { createNote, isValidTitle, listNotes, normalizeTitle, renameNote } from "./notes.ts";
@@ -5,17 +6,21 @@ import { notesTestLayer } from "./testing.ts";
 
 it.effect("shared operations trim titles, preserve conflicts, and reject invalid input", () =>
   Effect.gen(function* () {
-    const first = yield* createNote("a", "  A  ");
+    const first = yield* createNote(NoteId.make("a"), "  A  ");
     expect(first.title).toBe("A");
     // 120 UTF-16 units, including a newline and a two-unit emoji.
     const title = "a\nb" + "x".repeat(115) + "😀";
-    yield* renameNote("a", 1, " " + title + " ");
-    expect((yield* Effect.flip(renameNote("a", 2, title + "x")))._tag).toBe("InvalidTitle");
-    const conflict = yield* Effect.flip(renameNote("a", 1, "Stale"));
+    const renamed = yield* renameNote(first.id, first.revision, " " + title + " ");
+    expect((yield* Effect.flip(renameNote(renamed.id, renamed.revision, title + "x")))._tag).toBe(
+      "InvalidTitle",
+    );
+    const conflict = yield* Effect.flip(renameNote(first.id, first.revision, "Stale"));
     expect(conflict._tag).toBe("RevisionConflict");
     expect(yield* listNotes).toEqual([{ id: "a", title, revision: 2 }]);
-    expect((yield* Effect.flip(createNote("bad", "   ")))._tag).toBe("InvalidTitle");
-    expect((yield* Effect.flip(createNote("long", title + "x")))._tag).toBe("InvalidTitle");
+    expect((yield* Effect.flip(createNote(NoteId.make("bad"), "   ")))._tag).toBe("InvalidTitle");
+    expect((yield* Effect.flip(createNote(NoteId.make("long"), title + "x")))._tag).toBe(
+      "InvalidTitle",
+    );
   }).pipe(Effect.provide(notesTestLayer())),
 );
 

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./review": "./src/review.ts",
     ".": "./src/runtime.ts",
     "./port": "./src/port.ts"
   },

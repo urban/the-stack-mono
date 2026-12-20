@@ -109,3 +109,20 @@ for (const { directory, dependencies, devDependencies } of projects) {
     }
   });
 }
+
+// Read the specification without evaluating providers or importing the implementation.
+// Keep the allowed local graph closed, including re-exports through another entry.
+test("the independently importable specifications only depend on declarations", () => {
+  const contracts = new Map([
+    ["contract.ts", ["effect"]],
+    ["protocol/rpc.ts", ["effect", "effect/rpc", "../contract.ts"]],
+    ["review.ts", ["effect", "effect/ai", "effect/workflow", "./contract.ts"]],
+  ]);
+  for (const [entry, allowed] of contracts) {
+    const specifiers = imports(join("packages/core/src", entry));
+    expect(specifiers.length).toBeGreaterThan(0);
+    for (const specifier of specifiers) {
+      expect(allowed).toContain(specifier);
+    }
+  }
+});

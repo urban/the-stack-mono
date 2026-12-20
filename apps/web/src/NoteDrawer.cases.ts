@@ -9,7 +9,7 @@ import { Button } from "./components/Button.ts";
 import { notesFixtureLayer } from "./notesFixture.ts";
 import "./NoteDrawer.css";
 
-const roadmap = { id: "roadmap", title: "Roadmap", revision: 2 };
+const roadmap = Schema.decodeSync(Note)({ id: "roadmap", title: "Roadmap", revision: 2 });
 
 const Content = UiSchema.TaggedEnum({ Loading: {}, Ready: { note: Note }, Failed: {} });
 

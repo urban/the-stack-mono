@@ -1,6 +1,13 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
-import { InvalidTitle, Note, NoteNotFound, RevisionConflict, StorageFailure } from "../contract.ts";
+import {
+  InvalidTitle,
+  Note,
+  NoteNotFound,
+  RenameInput,
+  RevisionConflict,
+  StorageFailure,
+} from "../contract.ts";
 
 export const NotesRpc = RpcGroup.make(
   Rpc.make("ListNotes", { success: Schema.Array(Note), error: StorageFailure }),
@@ -10,7 +17,7 @@ export const NotesRpc = RpcGroup.make(
     error: Schema.Union([InvalidTitle, StorageFailure]),
   }),
   Rpc.make("RenameNote", {
-    payload: { id: Schema.String, revision: Schema.Number, title: Schema.String },
+    payload: RenameInput,
     success: Note,
     error: Schema.Union([InvalidTitle, NoteNotFound, RevisionConflict, StorageFailure]),
   }),

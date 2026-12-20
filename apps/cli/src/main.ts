@@ -3,6 +3,7 @@ import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { randomUUID } from "node:crypto";
 import { createNote, listNotes, renameNote } from "@repo/core";
+import { NoteId, NoteRevision } from "@repo/core/contract";
 import { localServices } from "@repo/host";
 import manifest from "../package.json" with { type: "json" };
 
@@ -13,7 +14,7 @@ const list = Command.make("list", {}, () =>
 );
 
 const create = Command.make("create", { title: Argument.String("title") }, (args) =>
-  createNote(randomUUID(), args.title).pipe(
+  Effect.suspend(() => createNote(NoteId.make(randomUUID()), args.title)).pipe(
     Effect.flatMap((note) => Console.log(JSON.stringify(note))),
   ),
 );
@@ -21,8 +22,8 @@ const create = Command.make("create", { title: Argument.String("title") }, (args
 const rename = Command.make(
   "rename",
   {
-    id: Argument.String("id"),
-    revision: Argument.Int("revision"),
+    id: Argument.String("id").pipe(Argument.withSchema(NoteId)),
+    revision: Argument.Int("revision").pipe(Argument.withSchema(NoteRevision)),
     title: Argument.String("title"),
   },
   (args) =>
