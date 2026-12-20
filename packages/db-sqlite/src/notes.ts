@@ -92,14 +92,14 @@ const incompatible = () =>
     message: "Unsupported Notes migration history.",
   });
 
-const checkHistory = Effect.gen(function* () {
+const checkHistory = Effect.fnUntraced(function* (stage: "before" | "after") {
   const sql = yield* SqlClient.SqlClient;
   const objects = yield* sql`SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1`;
   const version = yield* sql`SELECT * FROM pragma_user_version WHERE user_version <> 0`;
   if (version.length !== 0) {
     return yield* incompatible();
   }
-  if (objects.length === 0) {
+  if (objects.length === 0 && stage === "before") {
     return;
   }
 
@@ -111,6 +111,7 @@ const checkHistory = Effect.gen(function* () {
   const known = yield* migrations;
   if (
     applied.length === 0 ||
+    (stage === "after" && applied.length !== known.length) ||
     applied.some(
       ({ migration_id, name }, index) =>
         migration_id !== known[index]?.[0] || name !== known[index]?.[1],
@@ -131,15 +132,16 @@ const checkHistory = Effect.gen(function* () {
       return yield* incompatible();
     }
   }
-});
+}, Effect.mapError(incompatible));
 
 const migrate = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   // Reserve the writer before inspecting the file, including on simultaneous first launch.
   yield* sql.withTransaction(
-    checkHistory.pipe(
-      Effect.mapError(incompatible),
+    checkHistory("before").pipe(
       Effect.andThen(SqliteMigrator.run({ loader: migrations })),
+      // A ledger constraint failure can look like a concurrent migration to the driver.
+      Effect.andThen(checkHistory("after")),
     ),
   );
   // Delay the persistent journal switch until the file is known to be compatible.

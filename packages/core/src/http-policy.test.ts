@@ -1,5 +1,16 @@
 // Standalone adapter example. No external network, Notes database or live fallback.
-import { ByteSize, Data, Deferred, Effect, Fiber, Schedule, Schema, Stream } from "effect";
+import {
+  ByteSize,
+  Data,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Schedule,
+  Schema,
+  Scope,
+  Stream,
+} from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { expect, it } from "@effect/vitest";
@@ -30,10 +41,11 @@ const readJson = (response: HttpClientResponse.HttpClientResponse) =>
 const lookup = Effect.fn("export.lookup")(
   function* (path: string) {
     const client = yield* HttpClient.HttpClient;
-    const response = yield* client.get(path);
+    const response = yield* reads(client).get(path);
     const body = yield* readJson(response);
     return (yield* decode(body)).status;
   },
+  Effect.scoped,
   Effect.timeout("5 seconds"),
   Effect.catchIf(
     (e) => e._tag === "HttpClientError" && e.response?.status === 404,
@@ -44,28 +56,64 @@ const lookup = Effect.fn("export.lookup")(
 
 const reads = (client: HttpClient.HttpClient) =>
   client.pipe(
+    HttpClient.withScope,
     HttpClient.filterStatusOk,
+    // Release a rejected response before backoff. The lookup keeps an accepted body open.
+    HttpClient.transformResponse((send) =>
+      Effect.gen(function* () {
+        const attempt = yield* Scope.fork(yield* Effect.scope);
+        return yield* send.pipe(
+          Scope.provide(attempt),
+          Effect.onError((cause) => Scope.close(attempt, Exit.failCause(cause))),
+        );
+      }),
+    ),
     HttpClient.retryTransient({ times: 2, schedule: Schedule.exponential("100 millis") }),
+  );
+
+// The synthetic transport holds a text response open until its request is aborted.
+const streamingError = (
+  signal: AbortSignal,
+  status: number,
+  released: () => void,
+  headers: Record<string, string> = {},
+) =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("not JSON"));
+        signal.addEventListener(
+          "abort",
+          () => {
+            controller.close();
+            released();
+          },
+          { once: true },
+        );
+      },
+    }),
+    { status, headers },
   );
 
 it.effect("a batch keeps expected item failures in order and propagates a malformed body", () =>
   Effect.gen(function* () {
     const calls: Array<string> = [];
-    const client = reads(
-      HttpClient.make((request, url) =>
-        Effect.sync(() => {
-          calls.push(url.pathname);
-          const response =
-            url.pathname === "/gone"
-              ? new Response("gone", { status: 404 })
-              : url.pathname === "/invalid"
-                ? Response.json({ status: null })
-                : url.pathname === "/broken"
-                  ? new Response("{")
-                  : Response.json({ status: "encoding" });
-          return HttpClientResponse.fromWeb(request, response);
-        }),
-      ),
+    let missingReleased = false;
+    const client = HttpClient.make((request, url, signal) =>
+      Effect.sync(() => {
+        calls.push(url.pathname);
+        const response =
+          url.pathname === "/gone"
+            ? streamingError(signal, 404, () => {
+                missingReleased = true;
+              })
+            : url.pathname === "/invalid"
+              ? Response.json({ status: null })
+              : url.pathname === "/broken"
+                ? new Response("{")
+                : Response.json({ status: "encoding" });
+        return HttpClientResponse.fromWeb(request, response);
+      }),
     );
     const batch = Effect.forEach(
       ["current", "gone", "invalid"],
@@ -78,6 +126,7 @@ it.effect("a batch keeps expected item failures in order and propagates a malfor
       "missing",
       "invalid",
     ]);
+    expect(missingReleased).toBe(true);
     const broken = yield* lookup("https://export.invalid/broken").pipe(
       Effect.provideService(HttpClient.HttpClient, client),
       Effect.flip,
@@ -90,33 +139,47 @@ it.effect("a batch keeps expected item failures in order and propagates a malfor
 const busyLookup = Effect.fnUntraced(function* (headers: Record<string, string> = {}) {
   const started = yield* Deferred.make<void>();
   let calls = 0;
-  const client = HttpClient.make((request) =>
+  let released = 0;
+  const client = HttpClient.make((request, _url, signal) =>
     Effect.gen(function* () {
       calls++;
       yield* Deferred.succeed(started, undefined);
-      return HttpClientResponse.fromWeb(request, new Response("busy", { status: 503, headers }));
+      return HttpClientResponse.fromWeb(
+        request,
+        streamingError(
+          signal,
+          503,
+          () => {
+            released++;
+          },
+          headers,
+        ),
+      );
     }),
   );
   const task = lookup("https://export.invalid/busy").pipe(
-    Effect.provideService(HttpClient.HttpClient, reads(client)),
+    Effect.provideService(HttpClient.HttpClient, client),
     Effect.flip,
   );
-  return { task, started: Deferred.await(started), calls: () => calls };
+  return { task, started: Deferred.await(started), calls: () => calls, released: () => released };
 });
 
 it.effect("a 503 starts fresh attempts after 100 and 200 ms, all within one deadline", () =>
   Effect.gen(function* () {
-    const { task, started, calls } = yield* busyLookup();
+    const { task, started, calls, released } = yield* busyLookup();
     expect(calls()).toBe(0);
     const fiber = yield* Effect.forkChild(task);
     yield* started;
     yield* TestClock.adjust(99);
     expect(calls()).toBe(1);
+    expect(released()).toBe(1);
     yield* TestClock.adjust(1);
     expect(calls()).toBe(2);
+    expect(released()).toBe(2);
     yield* TestClock.adjust(200);
     expect((yield* Fiber.join(fiber))._tag).toBe("HttpClientError");
     expect(calls()).toBe(3);
+    expect(released()).toBe(3);
   }),
 );
 
@@ -139,7 +202,7 @@ it.effect("an oversized response stops before JSON acceptance", () =>
       Effect.succeed(HttpClientResponse.fromWeb(request, response)),
     );
     const error = yield* lookup("https://export.invalid/large").pipe(
-      Effect.provideService(HttpClient.HttpClient, reads(client)),
+      Effect.provideService(HttpClient.HttpClient, client),
       Effect.flip,
     );
     expect(error._tag).toBe("BodyTooLarge");
@@ -163,7 +226,7 @@ it.effect("the deadline cancels an unfinished response body after headers", () =
       Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))),
     );
     const fiber = yield* lookup("https://export.invalid/stalled").pipe(
-      Effect.provideService(HttpClient.HttpClient, reads(client)),
+      Effect.provideService(HttpClient.HttpClient, client),
       Effect.flip,
       Effect.forkChild,
     );

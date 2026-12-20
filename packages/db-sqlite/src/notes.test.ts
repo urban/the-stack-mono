@@ -193,6 +193,12 @@ test.each([
     `CREATE INDEX note_event_history ON note_events (note_id, revision);
     INSERT INTO effect_sql_migrations (migration_id, name) VALUES (2, 'event_history'), (75, 'future')`,
   ],
+  [
+    "ledger with no timestamp default",
+    `DROP TABLE effect_sql_migrations;
+    CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY NOT NULL, created_at DATETIME NOT NULL, name VARCHAR(255) NOT NULL);
+    INSERT INTO effect_sql_migrations VALUES (1, current_timestamp, 'notes')`,
+  ],
   ["foreign version", "PRAGMA user_version = 1"],
   ["wrong name", "UPDATE effect_sql_migrations SET name = 'unknown'"],
   [
