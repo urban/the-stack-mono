@@ -1,13 +1,17 @@
 import { Context, Schema } from "effect";
 import type { Effect } from "effect";
 
-export const NoteId = Schema.NonEmptyString.pipe(Schema.brand("NoteId"));
+// SQLite replaces unpaired UTF-16 surrogates. Accepted IDs and titles must
+// round-trip unchanged through every store and the approval workflow.
+const exactText = Schema.makeFilter((value: string) => value.isWellFormed());
+export const NoteId = Schema.NonEmptyString.check(exactText).pipe(Schema.brand("NoteId"));
 export type NoteId = typeof NoteId.Type;
 export const NoteRevision = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
   Schema.brand("NoteRevision"),
 );
 export type NoteRevision = typeof NoteRevision.Type;
 export const NoteTitle = Schema.String.check(
+  exactText,
   Schema.isTrimmed(),
   Schema.isBetweenLength(1, 120),
 ).pipe(Schema.brand("NoteTitle"));
@@ -52,9 +56,10 @@ export class StorageFailure extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export class Caller extends Context.Service<Caller, { readonly source: "web" | "cli" | "test" }>()(
-  "@repo/core/Caller",
-) {}
+export class Caller extends Context.Service<
+  Caller,
+  { readonly source: "web" | "cli" | "test" | "review" }
+>()("@repo/core/Caller") {}
 
 // Accepted writes commit one revision and one history entry together.
 // On conflict return the current note and leave both tables untouched.

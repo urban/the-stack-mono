@@ -4,13 +4,17 @@ import type { NotesOperations } from "./contract.ts";
 
 export const normalizeTitle = (title: string) => title.trim();
 export const isValidTitle = Schema.is(NoteTitle);
+export const invalidTitleMessage = (title: string) =>
+  title.isWellFormed()
+    ? "Use a title between 1 and 120 characters."
+    : "Use a title with valid Unicode text.";
 
 const titleValue = (input: string) => {
   const title = normalizeTitle(input);
 
   return isValidTitle(title)
     ? Effect.succeed(title)
-    : Effect.fail(new InvalidTitle({ message: "Use a title between 1 and 120 characters." }));
+    : Effect.fail(new InvalidTitle({ message: invalidTitleMessage(title) }));
 };
 
 export const listNotes: NotesOperations["listNotes"] = Effect.gen(function* () {

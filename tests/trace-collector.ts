@@ -19,11 +19,12 @@ const TraceBatch = Schema.Struct({
           spans: Schema.Array(
             Schema.Struct({
               name: Schema.String,
+              attributes: Attributes,
               traceId: Schema.String,
               spanId: Schema.String,
               parentSpanId: Schema.optional(Schema.String),
               events: Schema.Array(Schema.Struct({ name: Schema.String, attributes: Attributes })),
-              status: Schema.Struct({ code: Schema.Number }),
+              status: Schema.Struct({ code: Schema.Int }),
             }),
           ),
         }),
@@ -34,6 +35,7 @@ const TraceBatch = Schema.Struct({
 
 export const collectTraces = async () => {
   const batches: Array<typeof TraceBatch.Type> = [];
+  const raw: Array<string> = [];
   const errors: Array<string> = [];
   const decode = Schema.decodeUnknownSync(Schema.fromJsonString(TraceBatch));
 
@@ -45,6 +47,7 @@ export const collectTraces = async () => {
     });
     request.on("end", () => {
       try {
+        raw.push(body);
         batches.push(decode(body));
       } catch (error) {
         errors.push(String(error));
@@ -67,6 +70,7 @@ export const collectTraces = async () => {
 
   return {
     batches,
+    raw,
     errors,
     url: `http://127.0.0.1:${address.port}/v1/traces`,
     close: () =>

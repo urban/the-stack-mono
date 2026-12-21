@@ -1,142 +1,91 @@
-import { Effect, Layer, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Note, NoteRevision, RenameInput } from "@repo/core/contract";
-import { NotesClient } from "./client.ts";
+import { invalidTitleMessage, isValidTitle, normalizeTitle } from "@repo/core";
+import type { Note } from "@repo/core/contract";
 import { Button } from "./components/Button.ts";
+import {
+  AllNotes,
+  Create,
+  Editor,
+  Message,
+  Model,
+  Refresh,
+  Rename,
+  RequestId,
+  Workspace,
+} from "./interaction.ts";
+
+type State = typeof Workspace.Type;
+type Draft = typeof Editor.Type;
 
 const conflictNotice =
   "This note changed elsewhere. Your draft is preserved; review the current revision before saving again.";
+const missingNotice = "This note is missing. Copy your draft or refresh to check again.";
 
-const NotesTag = Query.Tag("notes");
+const editing = (note: Note) => Editor.Editing({ note, draft: note.title });
+const dirty = (editor: Draft | undefined) =>
+  editor !== undefined && (editor._tag === "Missing" || editor.draft !== editor.note.title);
 
-export class AllNotes extends Query.Service<AllNotes>()("notes/AllNotes", {
-  args: {},
-  success: Schema.Array(Note),
-  error: Schema.String,
-  tags: [NotesTag],
-  staleTime: "5 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* NotesClient;
+const ready = Workspace.guards.Ready;
+const valid = (title: string) => isValidTitle(normalizeTitle(title));
+const canCreate = (state: State) => ready(state) && valid(state.createTitle);
+const canSelect = (state: State) => ready(state) && !dirty(state.editor);
+const canDiscard = (state: State) => ready(state) && dirty(state.editor);
+const canRefresh = (state: State) => ready(state) || state._tag === "RefreshRequired";
+const renameCandidate = (state: State) =>
+  ready(state) && state.editor && state.editor._tag !== "Missing" && valid(state.editor.draft)
+    ? state.editor
+    : undefined;
 
-      return () => client.list.pipe(Effect.mapError(String));
-    }),
-  );
-}
+const nextRequest = (model: typeof Model.Type) => RequestId.make(model.request + 1);
 
-export const Message = UiSchema.TaggedEnum({
-  ChangedCreate: { title: Schema.String },
-  ChangedDraft: { title: Schema.String },
-  Selected: { note: Note },
-  SubmittedCreate: {},
-  SubmittedRename: {},
-  Succeeded: { note: Note },
-  Conflicted: { current: Note },
-  Rejected: { reason: Schema.String },
-  Refreshed: { notes: Schema.Array(Note) },
-  RefreshFailed: {},
-  RequestedRefresh: {},
-  Uncertain: {},
+const pendingRename = (
+  model: typeof Model.Type,
+  result: typeof Message.cases.Renamed.Type | typeof Message.cases.RenameFailed.Type,
+) => {
+  const state = model.workspace;
+  return state._tag === "Saving" &&
+    model.request === result.request &&
+    state.editor.note.id === result.target &&
+    state.editor.note.revision === result.revision
+    ? state
+    : undefined;
+};
+
+const reconcile = (editor: Draft | undefined, notes: ReadonlyArray<Note>) => {
+  if (!editor) {
+    return undefined;
+  }
+  const current = notes.find((note) => note.id === editor.note.id);
+  if (!current) {
+    return dirty(editor) ? Editor.Missing(editor) : undefined;
+  }
+  if (!dirty(editor) || current.title === editor.draft) {
+    return editing(current);
+  }
+
+  const baseRevision = editor._tag === "Conflict" ? editor.baseRevision : editor.note.revision;
+  const draft = { note: current, draft: editor.draft };
+  return current.revision === baseRevision
+    ? Editor.Editing(draft)
+    : Editor.Conflict({ ...draft, baseRevision });
+};
+
+const uncertain = (state: State) => ({
+  workspace: Workspace.RefreshRequired(state),
+  notice: "The write outcome is uncertain. Refresh and inspect the notes before trying again.",
 });
 
-export const Model = Schema.Struct({
-  createTitle: Schema.String,
-  selected: Schema.NullOr(Note),
-  draftBaseRevision: Schema.NullOr(NoteRevision),
-  draft: Schema.String,
-  phase: Schema.Literals([
-    "idle",
-    "creating",
-    "editing",
-    "saving",
-    "conflict",
-    "failed",
-    "uncertain",
-    "refreshing",
-  ]),
-  notice: Schema.String,
-});
-
-const busy = (phase: typeof Model.Type.phase) =>
-  phase === "creating" || phase === "saving" || phase === "uncertain" || phase === "refreshing";
-
-export class Create extends Command.Service<Create>()("notes/Create", {
-  args: { title: Schema.String },
-  success: Message,
-  invalidates: () => [NotesTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* NotesClient;
-
-      return (args) =>
-        client.create(args.title).pipe(
-          Effect.match({
-            onSuccess: (note) => Message.Succeeded({ note }),
-            onFailure: (error) =>
-              Match.value(error).pipe(
-                Match.tag("RpcClientError", () => Message.Uncertain()),
-                Match.orElse((failure) => Message.Rejected({ reason: String(failure) })),
-              ),
-          }),
-        );
-    }),
-  );
-}
-
-export class Rename extends Command.Service<Rename>()("notes/Rename", {
-  args: { note: RenameInput },
-  success: Message,
-  invalidates: () => [NotesTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* NotesClient;
-
-      return (args) =>
-        client.rename(args.note).pipe(
-          Effect.match({
-            onSuccess: (note) => Message.Succeeded({ note }),
-            onFailure: (error) =>
-              Match.value(error).pipe(
-                Match.tag("RpcClientError", () => Message.Uncertain()),
-                Match.tag("RevisionConflict", (conflict) =>
-                  Message.Conflicted({ current: conflict.current }),
-                ),
-                Match.orElse((failure) => Message.Rejected({ reason: String(failure) })),
-              ),
-          }),
-        );
-    }),
-  );
-}
-
-export class Refresh extends Command.Service<Refresh>()("notes/Refresh", { success: Message }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const query = yield* AllNotes;
-
-      return () =>
-        AllNotes.invalidate().pipe(
-          Effect.andThen(AllNotes.get({}).pipe(Effect.provideService(AllNotes, query))),
-          Effect.match({
-            onSuccess: (notes) => Message.Refreshed({ notes }),
-            onFailure: () => Message.RefreshFailed(),
-          }),
-        );
-    }),
-  );
-}
-
-export const AppLayers = Layer.mergeAll(
-  Create.layer,
-  Rename.layer,
-  Refresh.layer,
-  Query.layer(),
-).pipe(Layer.provideMerge(AllNotes.layer));
+const rejected = (state: State, error: (typeof Message.cases.CreateFailed.Type)["error"]) =>
+  typeof error === "string"
+    ? uncertain(state)
+    : {
+        workspace: Workspace.Ready(state),
+        notice:
+          error._tag === "InvalidTitle"
+            ? error.message
+            : "Could not save the note. Check the local server.",
+      };
 
 export const NotesApp = Html.component({
   name: "StackNotes",
@@ -145,106 +94,182 @@ export const NotesApp = Html.component({
   queries: { notes: { query: AllNotes, args: () => ({}) } },
 }).make({
   init: () => ({
-    createTitle: "",
-    selected: null,
-    draftBaseRevision: null,
-    draft: "",
-    phase: "idle",
+    workspace: Workspace.Ready({ createTitle: "", editor: undefined }),
+    request: RequestId.make(0),
     notice: "",
   }),
   update: {
-    ChangedCreate: ($, message) =>
-      busy($.model.phase) ? $.model : $.evolve({ createTitle: message.title }),
-    ChangedDraft: ($, message) =>
-      busy($.model.phase) ? $.model : $.evolve({ draft: message.title }),
-    Selected: ($, message) =>
-      busy($.model.phase)
-        ? $.model
-        : $.evolve({
-            selected: message.note,
-            draftBaseRevision: null,
-            draft: message.note.title,
-            phase: "editing",
-            notice: "",
-          }),
-    SubmittedCreate: ($) =>
-      busy($.model.phase)
-        ? $.model
-        : $.evolve({ phase: "creating", notice: "Creating…" }).run(
-            Create.make({ title: $.model.createTitle }),
-          ),
-    SubmittedRename: ($) =>
-      busy($.model.phase) || !$.model.selected
-        ? $.model
-        : $.evolve({ phase: "saving", notice: "Saving…" }).run(
-            Rename.make({ note: { ...$.model.selected, title: $.model.draft } }),
-          ),
-    Succeeded: ($, message) =>
-      $.model.phase !== "creating" &&
-      $.model.selected !== null &&
-      $.model.selected.id !== message.note.id
-        ? $.model
-        : $.evolve({
-            selected: message.note,
-            draftBaseRevision: null,
-            draft: message.note.title,
-            createTitle: "",
-            phase: "editing",
-            notice: "Note saved.",
-          }),
-    Conflicted: ($, message) =>
-      $.model.selected?.id !== message.current.id
-        ? $.model
-        : $.evolve({
-            selected: message.current,
-            draftBaseRevision: $.model.draftBaseRevision ?? $.model.selected.revision,
-            phase: "conflict",
-            notice: conflictNotice,
-          }),
-    Rejected: ($, message) => $.evolve({ phase: "failed", notice: message.reason }),
-    RequestedRefresh: ($) =>
-      busy($.model.phase) && $.model.phase !== "uncertain"
-        ? $.model
-        : $.evolve({ phase: "refreshing", notice: "Refreshing…" }).run(Refresh.make()),
-    Refreshed: ($, message) => {
-      const selected = message.notes.find((note) => note.id === $.model.selected?.id) ?? null;
-
-      const previous = $.model.selected;
-      const dirty = previous !== null && $.model.draft !== previous.title;
-      if (selected && dirty && selected.title !== $.model.draft) {
-        const base = $.model.draftBaseRevision ?? previous.revision;
-        if (selected.revision !== base) {
+    ChangedCreate: ($, { title }) => {
+      const state = $.model.workspace;
+      return ready(state)
+        ? $.evolve({ workspace: Workspace.Ready({ ...state, createTitle: title }) })
+        : $.model;
+    },
+    ChangedDraft: ($, { title }) => {
+      const state = $.model.workspace;
+      if (!ready(state) || !state.editor) {
+        return $.model;
+      }
+      return $.evolve({
+        workspace: Workspace.Ready({ ...state, editor: { ...state.editor, draft: title } }),
+      });
+    },
+    Selected: ($, { note }) => {
+      const state = $.model.workspace;
+      return canSelect(state)
+        ? $.evolve({ workspace: Workspace.Ready({ ...state, editor: editing(note) }), notice: "" })
+        : $.model;
+    },
+    DiscardedDraft: ($) => {
+      const state = $.model.workspace;
+      if (!canDiscard(state) || !state.editor) {
+        return $.model;
+      }
+      const editor = state.editor._tag === "Missing" ? undefined : editing(state.editor.note);
+      return $.evolve({ workspace: Workspace.Ready({ ...state, editor }), notice: "" });
+    },
+    SubmittedCreate: ($) => {
+      const state = $.model.workspace;
+      if (!canCreate(state)) {
+        return $.model;
+      }
+      const request = nextRequest($.model);
+      return $.evolve({ workspace: Workspace.Creating(state), request, notice: "Creating…" }).run(
+        Create.make({ request, title: state.createTitle }),
+      );
+    },
+    SubmittedRename: ($) => {
+      const state = $.model.workspace;
+      const editor = renameCandidate(state);
+      if (!editor) {
+        return $.model;
+      }
+      const request = nextRequest($.model);
+      return $.evolve({
+        workspace: Workspace.Saving({ ...state, editor }),
+        request,
+        notice: "Saving…",
+      }).run(Rename.make({ request, note: { ...editor.note, title: editor.draft } }));
+    },
+    Created: ($, { request, note }) => {
+      const state = $.model.workspace;
+      if (state._tag !== "Creating" || request !== $.model.request) {
+        return $.model;
+      }
+      if (note.revision !== 1 || note.title !== normalizeTitle(state.createTitle)) {
+        return $.evolve(uncertain(state));
+      }
+      const editor = dirty(state.editor) ? state.editor : editing(note);
+      return $.evolve({
+        workspace: Workspace.Ready({ editor, createTitle: "" }),
+        notice: "Note saved.",
+      });
+    },
+    CreateFailed: ($, { request, error }) => {
+      const state = $.model.workspace;
+      return state._tag === "Creating" && request === $.model.request
+        ? $.evolve(rejected(state, error))
+        : $.model;
+    },
+    Renamed: ($, result) => {
+      const state = pendingRename($.model, result);
+      if (!state) {
+        return $.model;
+      }
+      if (
+        result.note.id !== result.target ||
+        result.note.revision !== result.revision + 1 ||
+        result.note.title !== normalizeTitle(state.editor.draft)
+      ) {
+        return $.evolve(uncertain(state));
+      }
+      return $.evolve({
+        workspace: Workspace.Ready({ ...state, editor: editing(result.note) }),
+        notice: "Note saved.",
+      });
+    },
+    RenameFailed: ($, result) => {
+      const state = pendingRename($.model, result);
+      if (!state) {
+        return $.model;
+      }
+      const { error } = result;
+      if (typeof error === "string") {
+        return $.evolve(uncertain(state));
+      }
+      switch (error._tag) {
+        case "RevisionConflict": {
+          // Restoring a workspace can make the authoritative revision lower than the draft's.
+          if (error.current.id !== result.target || error.current.revision === result.revision) {
+            return $.evolve(uncertain(state));
+          }
+          const editor = Editor.Conflict({
+            note: error.current,
+            draft: state.editor.draft,
+            baseRevision:
+              state.editor._tag === "Conflict" ? state.editor.baseRevision : result.revision,
+          });
           return $.evolve({
-            selected,
-            draftBaseRevision: base,
-            phase: "conflict",
+            workspace: Workspace.Ready({ ...state, editor }),
             notice: conflictNotice,
           });
         }
+        case "NoteNotFound":
+          return error.id === result.target
+            ? $.evolve({
+                workspace: Workspace.Ready({ ...state, editor: Editor.Missing(state.editor) }),
+                notice: missingNotice,
+              })
+            : $.evolve(uncertain(state));
+        case "InvalidTitle":
+        case "StorageFailure":
+          return $.evolve(rejected(state, error));
       }
-
-      return $.evolve({
-        selected,
-        draftBaseRevision: null,
-        draft: selected && dirty ? $.model.draft : (selected?.title ?? ""),
-        phase: selected ? "editing" : "idle",
-        notice: "Refreshed. Inspect the authoritative notes before repeating an uncertain write.",
-      });
     },
-    RefreshFailed: ($) =>
-      $.evolve({
-        phase: "uncertain",
-        notice: "Refresh failed. Check the local server and refresh again before writing.",
-      }),
-    Uncertain: ($) =>
-      $.evolve({
-        phase: "uncertain",
-        notice:
-          "The write outcome is uncertain. Refresh and inspect the notes before trying again.",
-      }),
+    RequestedRefresh: ($) => {
+      const state = $.model.workspace;
+      if (!canRefresh(state)) {
+        return $.model;
+      }
+      const request = nextRequest($.model);
+      return $.evolve({
+        workspace: Workspace.Refreshing(state),
+        request,
+        notice: "Refreshing…",
+      }).run(Refresh.make({ request }));
+    },
+    Refreshed: ($, { request, notes }) => {
+      const state = $.model.workspace;
+      if (state._tag !== "Refreshing" || request !== $.model.request) {
+        return $.model;
+      }
+      const editor = reconcile(state.editor, notes);
+      const notice =
+        editor?._tag === "Conflict"
+          ? conflictNotice
+          : editor?._tag === "Missing"
+            ? missingNotice
+            : "Refreshed. Inspect the authoritative notes before repeating an uncertain write.";
+      return $.evolve({ workspace: Workspace.Ready({ ...state, editor }), notice });
+    },
+    RefreshFailed: ($, { request }) => {
+      const state = $.model.workspace;
+      return state._tag === "Refreshing" && request === $.model.request
+        ? $.evolve({
+            workspace: Workspace.RefreshRequired(state),
+            notice: "Refresh failed. Check the local server and refresh again before writing.",
+          })
+        : $.model;
+    },
   },
-  view: (h, model) =>
-    h.main(
+  view: (h, model) => {
+    const state = model.workspace;
+    const { editor } = state;
+    const titleHint = (title: string) =>
+      title.length > 0 && !valid(title)
+        ? h.p.attr("role", "alert").children(invalidTitleMessage(title))
+        : undefined;
+    return h.main(
       h.header(
         h.p.class("eyebrow").children("THE STACK / RUNNABLE REFERENCE"),
         h.h1("Notes, with clear owners."),
@@ -259,14 +284,15 @@ export const NotesApp = Html.component({
           h.textarea
             .attr("rows", "1")
             .attr("id", "new-title")
-            .disabled(busy(model.phase))
-            .value(model.createTitle)
+            .disabled(!ready(state))
+            .value(state.createTitle)
             .on("input", (event) => Message.ChangedCreate({ title: event.value })),
+          titleHint(state.createTitle),
           Button(h, {
             variant: "primary",
             onPress: Message.SubmittedCreate(),
-            disabled: busy(model.phase) || model.createTitle.trim().length === 0,
-            busy: model.phase === "creating",
+            disabled: !canCreate(state),
+            busy: state._tag === "Creating",
           }).children("Create note"),
         ),
       ),
@@ -276,8 +302,8 @@ export const NotesApp = Html.component({
           Button(h, {
             variant: "outline",
             onPress: Message.RequestedRefresh(),
-            disabled: busy(model.phase) && model.phase !== "uncertain",
-            busy: model.phase === "refreshing",
+            disabled: !canRefresh(state),
+            busy: state._tag === "Refreshing",
           }).children("Refresh"),
           AsyncResult.match(h.queries.notes, {
             onInitial: () => h.p("Loading notes…"),
@@ -292,7 +318,7 @@ export const NotesApp = Html.component({
                         Button(h, {
                           variant: "secondary",
                           onPress: Message.Selected({ note }),
-                          disabled: busy(model.phase),
+                          disabled: !canSelect(state),
                         }).children(note.title),
                         h.small(`Revision ${note.revision}`),
                       ),
@@ -302,25 +328,34 @@ export const NotesApp = Html.component({
         ),
         h.section.attr("aria-label", "Note editor").children(
           h.h2("Note editor"),
-          model.selected
+          editor
             ? h.form.on("submit", Message.SubmittedRename()).children(
-                h.p(`Editing revision ${model.selected.revision}`),
-                ...(model.draftBaseRevision === null
+                h.p(`Editing revision ${editor.note.revision}`),
+                ...(editor._tag !== "Conflict"
                   ? []
-                  : [h.p(`Draft based on revision ${model.draftBaseRevision}`)]),
+                  : [h.p(`Draft based on revision ${editor.baseRevision}`)]),
                 h.label.attr("for", "edit-title").children("Rename title"),
                 h.textarea
                   .attr("rows", "1")
                   .attr("id", "edit-title")
-                  .disabled(busy(model.phase))
-                  .value(model.draft)
+                  .disabled(!ready(state))
+                  .value(editor.draft)
                   .on("input", (event) => Message.ChangedDraft({ title: event.value })),
+                titleHint(editor.draft),
                 Button(h, {
                   variant: "primary",
                   onPress: Message.SubmittedRename(),
-                  disabled: busy(model.phase) || model.draft.trim().length === 0,
-                  busy: model.phase === "saving",
+                  disabled: !renameCandidate(state),
+                  busy: state._tag === "Saving",
                 }).children("Save title"),
+                dirty(editor)
+                  ? Button(h, {
+                      variant: "tertiary",
+                      onPress: Message.DiscardedDraft(),
+                      disabled: !canDiscard(state),
+                    }).children("Discard changes")
+                  : undefined,
+                editor._tag === "Missing" ? h.p(missingNotice) : undefined,
               )
             : h.p("Select a note to edit its title."),
         ),
@@ -329,5 +364,6 @@ export const NotesApp = Html.component({
       h.footer(
         "Model → Message → Command → RPC → core operation → SQLite. Inspect messages with the Effect UI inspector; follow backend spans through OTLP.",
       ),
-    ),
+    );
+  },
 });

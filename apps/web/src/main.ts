@@ -1,7 +1,8 @@
 import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
-import { NotesApp, AppLayers } from "./NotesApp.ts";
-import { notesHttpLayer } from "./client.ts";
+import { NotesApp } from "./NotesApp.ts";
+import { AppLayers } from "./handlers.ts";
+import { notesHttpLayer } from "./http.ts";
 import "./style.css";
 
 const container = document.getElementById("app");

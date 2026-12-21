@@ -1,27 +1,23 @@
-import { Context, Effect, Layer } from "effect";
-import { FetchHttpClient } from "effect/http";
-import { RpcClient, RpcSerialization } from "effect/rpc";
+import { Context } from "effect";
+import type { Cause, Effect } from "effect";
+import type { Rpc, RpcGroup } from "effect/rpc";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
-import type { RenameInput } from "@repo/core/contract";
-import { NotesRpc } from "@repo/core/protocol/rpc";
+import type { NotesRpc } from "@repo/core/protocol/rpc";
 
-const makeNotesClient = (client: RpcClient.FromGroup<typeof NotesRpc, RpcClientError>) =>
-  ({
-    list: client.ListNotes(),
-    create: (title: string) => client.CreateNote({ title }),
-    rename: (note: RenameInput) => client.RenameNote(note),
-  }) as const;
+type Calls = Rpc.ByTag<RpcGroup.Rpcs<typeof NotesRpc>>;
+type Reply<Call> = Effect.Effect<
+  Rpc.Success<Call>,
+  Rpc.Error<Call> | RpcClientError | Cause.TimeoutError
+>;
 
-export class NotesClient extends Context.Service<NotesClient, ReturnType<typeof makeNotesClient>>()(
-  "web/NotesClient",
-) {}
-
-export const notesHttpLayer = (url: string) =>
-  Layer.effect(NotesClient, Effect.map(RpcClient.make(NotesRpc), makeNotesClient)).pipe(
-    Layer.provide(
-      RpcClient.layerProtocolHttp({ url }).pipe(
-        Layer.provide(RpcSerialization.layerNdjson),
-        Layer.provide(FetchHttpClient.layer),
-      ),
-    ),
-  );
+/** One attempt per invocation. A transport failure or deadline cannot rule out a commit. */
+export class NotesClient extends Context.Service<
+  NotesClient,
+  {
+    readonly list: Reply<Calls["ListNotes"]>;
+    readonly create: (
+      title: Rpc.Payload<Calls["CreateNote"]>["title"],
+    ) => Reply<Calls["CreateNote"]>;
+    readonly rename: (note: Rpc.Payload<Calls["RenameNote"]>) => Reply<Calls["RenameNote"]>;
+  }
+>()("web/NotesClient") {}
