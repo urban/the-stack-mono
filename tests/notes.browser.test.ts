@@ -1,5 +1,5 @@
 import { NoteRevision } from "@repo/core/contract";
-import { Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { BrowserHost } from "effect/ui/html";
 import { page, userEvent } from "vitest/browser";
@@ -9,13 +9,28 @@ import { notesHttpLayer } from "../apps/web/src/http.ts";
 import { NotesApp } from "../apps/web/src/NotesApp.ts";
 import { AppLayers } from "../apps/web/src/handlers.ts";
 
+// The direct client and the UI share one transport. Tests can seed data before mounting.
+const notesPage = (container: HTMLElement) =>
+  Effect.gen(function* () {
+    const services = yield* Layer.build(
+      AppLayers.pipe(Layer.provideMerge(notesHttpLayer(`${location.origin}/rpc`))),
+    );
+    return {
+      client: Context.get(services, NotesClient),
+      mount: Layer.build(BrowserHost.mount(NotesApp, {}, container)).pipe(
+        Effect.provideContext(services),
+      ),
+    };
+  });
+
 test("browser creates, renames, resolves a conflict, and refreshes over real RPC", async () => {
   const container = document.createElement("div");
   document.body.append(container);
 
   try {
     await Effect.gen(function* () {
-      yield* Layer.build(BrowserHost.mount(NotesApp, {}, container).pipe(Layer.provide(AppLayers)));
+      const { client, mount } = yield* notesPage(container);
+      yield* mount;
       yield* Effect.promise(async () => {
         const title = page.getByLabelText("Note title", { exact: true });
         await title.fill("x".repeat(121));
@@ -43,7 +58,6 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
           .element(page.getByRole("button", { name: "Browser renamed", exact: true }))
           .toBeVisible();
       });
-      const client = yield* NotesClient;
       const notes = yield* client.list;
       const note = notes.find((item) => item.title === "Browser\nrenamed");
 
@@ -105,11 +119,7 @@ test("browser creates, renames, resolves a conflict, and refreshes over real RPC
         await second.click();
         await expect.element(editor).toHaveValue("Second note");
       });
-    }).pipe(
-      Effect.provide(notesHttpLayer(`${location.origin}/rpc`)),
-      Effect.scoped,
-      Effect.runPromise,
-    );
+    }).pipe(Effect.scoped, Effect.runPromise);
   } finally {
     container.remove();
   }
@@ -136,9 +146,9 @@ test("a lost create reply blocks writes until a successful server refresh", asyn
   };
   try {
     await Effect.gen(function* () {
-      const client = yield* NotesClient;
+      const { client, mount } = yield* notesPage(container);
       yield* client.create("Edit before losing the reply");
-      yield* Layer.build(BrowserHost.mount(NotesApp, {}, container).pipe(Layer.provide(AppLayers)));
+      yield* mount;
       yield* Effect.promise(async () => {
         await page.getByRole("button", { name: "Edit before losing the reply" }).click();
         const save = page.getByRole("button", { name: "Save title" });
@@ -174,7 +184,6 @@ test("a lost create reply blocks writes until a successful server refresh", asyn
         expect(creates).toBe(1);
       });
     }).pipe(
-      Effect.provide(notesHttpLayer(`${location.origin}/rpc`)),
       Effect.provideService(FetchHttpClient.Fetch, lostReply),
       Effect.scoped,
       Effect.runPromise,

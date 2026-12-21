@@ -211,7 +211,9 @@ pnpm exec vitest run --project node tests/boundaries.test.ts
 pnpm test:lint
 ```
 
-The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` command without repairs on a temporary project. They require valid code to pass and check individual error codes for floating Effects, lost promises, missing services, hidden failures and unsafe assignments in source and tests.
+The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` command without repairs on a temporary project. They require valid code to pass and check individual error codes for floating Effects, lost promises, missing services, hidden failures and unsafe assignments in source and tests. A separate example supplies a Layer inside an operation and must trigger the `strict-effect-provide` warning.
+
+Run `pnpm --silent lint:types --format=json .` to review diagnostics by rule. For a Layer warning, identify who acquires and releases the resource. The [CLI](apps/cli/src/main.ts) scopes the platform to one invocation. The [Play tests](apps/web/src/NotesApp.test.ts) build a fresh host per test. The [RPC test](tests/rpc-cli.test.ts) shares one transport across separately scoped clients. Keep unstable and experimental API notices visible when reviewing the pinned Effect versions.
 
 | Check                 | Evidence                                                                                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -61,19 +61,13 @@ const freePort = (port = 0) =>
 
 test("the browser sees only each operation's failures and transport errors", () => {
   type Client = typeof NotesClient.Service;
-  expectTypeOf<Effect.Error<Client["list"]>>().toEqualTypeOf<
-    StorageFailure | RpcClientError | Cause.TimeoutError
-  >();
+  type TransportFailure = RpcClientError | Cause.TimeoutError;
+  expectTypeOf<Effect.Error<Client["list"]>>().toEqualTypeOf<StorageFailure | TransportFailure>();
   expectTypeOf<Effect.Error<ReturnType<Client["create"]>>>().toEqualTypeOf<
-    InvalidTitle | StorageFailure | RpcClientError | Cause.TimeoutError
+    InvalidTitle | StorageFailure | TransportFailure
   >();
   expectTypeOf<Effect.Error<ReturnType<Client["rename"]>>>().toEqualTypeOf<
-    | InvalidTitle
-    | StorageFailure
-    | NoteNotFound
-    | RevisionConflict
-    | RpcClientError
-    | Cause.TimeoutError
+    InvalidTitle | StorageFailure | NoteNotFound | RevisionConflict | TransportFailure
   >();
 });
 
@@ -109,8 +103,11 @@ test("RPC and CLI use the same operations and persisted data", async () => {
     });
     expect(oversized.status).toBe(413);
     using locker = new DatabaseSync(filename);
+    // Reuse the HTTP protocol, but give each session a fresh, scoped RPC client.
+    await using transport = ManagedRuntime.make(clientLayer);
+    const connect = RpcClient.make(NotesRpc);
     await Effect.gen(function* () {
-      const client = yield* RpcClient.make(NotesRpc);
+      const client = yield* connect;
 
       const invalid = yield* Effect.flip(client.CreateNote({ title: "   " }));
       expect(invalid._tag).toBe("InvalidTitle");
@@ -155,7 +152,7 @@ test("RPC and CLI use the same operations and persisted data", async () => {
         }),
       );
       expect(stale).toMatchObject({ _tag: "RevisionConflict", current: notes[0] });
-    }).pipe(Effect.provide(clientLayer), Effect.scoped, Effect.runPromise);
+    }).pipe(Effect.scoped, transport.runPromise);
 
     // Lose the reply only after the actual server has committed and returned the result.
     let sends = 0;
@@ -166,21 +163,20 @@ test("RPC and CLI use the same operations and persisted data", async () => {
       throw new TypeError("Lost acknowledgment");
     };
     const lost = await Effect.gen(function* () {
-      const client = yield* RpcClient.make(NotesRpc);
+      const client = yield* connect;
       return yield* Effect.flip(client.CreateNote({ title: lostTitle }));
     }).pipe(
-      Effect.provide(clientLayer),
       Effect.provideService(FetchHttpClient.Fetch, loseReply),
       Effect.scoped,
       Effect.timeout("3 seconds"),
-      Effect.runPromise,
+      transport.runPromise,
     );
     expect(lost._tag).toBe("RpcClientError");
     expect(sends).toBe(1);
     const reconciled = await Effect.gen(function* () {
-      const client = yield* RpcClient.make(NotesRpc);
+      const client = yield* connect;
       return yield* client.ListNotes();
-    }).pipe(Effect.provide(clientLayer), Effect.scoped, Effect.runPromise);
+    }).pipe(Effect.scoped, transport.runPromise);
     expect(reconciled.map((item) => item.title)).toEqual([title, lostTitle]);
   } finally {
     await server.dispose();

@@ -71,6 +71,15 @@ const reads = (client: HttpClient.HttpClient) =>
     HttpClient.retryTransient({ times: 2, schedule: Schedule.exponential("100 millis") }),
   );
 
+// Keep each response lazy and pass the transport's actual abort signal to the fixture.
+const withTransport = (respond: (url: URL, signal: AbortSignal) => Effect.Effect<Response>) =>
+  Effect.provideService(
+    HttpClient.HttpClient,
+    HttpClient.make((request, url, signal) =>
+      Effect.map(respond(url, signal), (response) => HttpClientResponse.fromWeb(request, response)),
+    ),
+  );
+
 // The synthetic transport holds a text response open until its request is aborted.
 const streamingError = (
   signal: AbortSignal,
@@ -99,20 +108,18 @@ it.effect("a batch keeps expected item failures in order and propagates a malfor
   Effect.gen(function* () {
     const calls: Array<string> = [];
     let missingReleased = false;
-    const client = HttpClient.make((request, url, signal) =>
+    const transport = withTransport((url, signal) =>
       Effect.sync(() => {
         calls.push(url.pathname);
-        const response =
-          url.pathname === "/gone"
-            ? streamingError(signal, 404, () => {
-                missingReleased = true;
-              })
-            : url.pathname === "/invalid"
-              ? Response.json({ status: null })
-              : url.pathname === "/broken"
-                ? new Response("{")
-                : Response.json({ status: "encoding" });
-        return HttpClientResponse.fromWeb(request, response);
+        return url.pathname === "/gone"
+          ? streamingError(signal, 404, () => {
+              missingReleased = true;
+            })
+          : url.pathname === "/invalid"
+            ? Response.json({ status: null })
+            : url.pathname === "/broken"
+              ? new Response("{")
+              : Response.json({ status: "encoding" });
       }),
     );
     const batch = Effect.forEach(
@@ -121,16 +128,9 @@ it.effect("a batch keeps expected item failures in order and propagates a malfor
       { concurrency: 2 },
     );
     expect(calls).toEqual([]);
-    expect(yield* Effect.provideService(batch, HttpClient.HttpClient, client)).toEqual([
-      "encoding",
-      "missing",
-      "invalid",
-    ]);
+    expect(yield* transport(batch)).toEqual(["encoding", "missing", "invalid"]);
     expect(missingReleased).toBe(true);
-    const broken = yield* lookup("https://export.invalid/broken").pipe(
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.flip,
-    );
+    const broken = yield* lookup("https://export.invalid/broken").pipe(transport, Effect.flip);
     expect(broken._tag).toBe("HttpClientError");
     expect(calls).toHaveLength(4);
   }),
@@ -140,27 +140,21 @@ const busyLookup = Effect.fnUntraced(function* (headers: Record<string, string> 
   const started = yield* Deferred.make<void>();
   let calls = 0;
   let released = 0;
-  const client = HttpClient.make((request, _url, signal) =>
+  const transport = withTransport((_url, signal) =>
     Effect.gen(function* () {
       calls++;
       yield* Deferred.succeed(started, undefined);
-      return HttpClientResponse.fromWeb(
-        request,
-        streamingError(
-          signal,
-          503,
-          () => {
-            released++;
-          },
-          headers,
-        ),
+      return streamingError(
+        signal,
+        503,
+        () => {
+          released++;
+        },
+        headers,
       );
     }),
   );
-  const task = lookup("https://export.invalid/busy").pipe(
-    Effect.provideService(HttpClient.HttpClient, client),
-    Effect.flip,
-  );
+  const task = lookup("https://export.invalid/busy").pipe(transport, Effect.flip);
   return { task, started: Deferred.await(started), calls: () => calls, released: () => released };
 });
 
@@ -197,12 +191,10 @@ it.effect("the lookup budget expires before a long Retry-After can resend", () =
 
 it.effect("an oversized response stops before JSON acceptance", () =>
   Effect.gen(function* () {
-    const response = Response.json({ status: "ready", padding: "😀".repeat(1024) });
-    const client = HttpClient.make((request) =>
-      Effect.succeed(HttpClientResponse.fromWeb(request, response)),
-    );
     const error = yield* lookup("https://export.invalid/large").pipe(
-      Effect.provideService(HttpClient.HttpClient, client),
+      withTransport(() =>
+        Effect.sync(() => Response.json({ status: "ready", padding: "😀".repeat(1024) })),
+      ),
       Effect.flip,
     );
     expect(error._tag).toBe("BodyTooLarge");
@@ -222,11 +214,8 @@ it.effect("the deadline cancels an unfinished response body after headers", () =
       },
       { highWaterMark: 0 },
     );
-    const client = HttpClient.make((request) =>
-      Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))),
-    );
     const fiber = yield* lookup("https://export.invalid/stalled").pipe(
-      Effect.provideService(HttpClient.HttpClient, client),
+      withTransport(() => Effect.sync(() => new Response(body))),
       Effect.flip,
       Effect.forkChild,
     );

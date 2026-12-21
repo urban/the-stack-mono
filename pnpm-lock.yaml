@@ -339,6 +339,9 @@ importers:
       '@effect/ui-devtools':
         specifier: 'catalog:'
         version: 4.2.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
       '@repo/host':
         specifier: workspace:*
         version: link:../../packages/host

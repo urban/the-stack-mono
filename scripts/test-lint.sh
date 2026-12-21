@@ -19,8 +19,11 @@ echo 'export const input: unknown = JSON.parse("1");' > "$probe/tests/valid.test
 pnpm --silent lint:types "$probe"
 
 cat > "$probe/apps/example/src/invalid.ts" <<'TS'
-import { Context, Effect } from "effect";
+import { Context, Effect, Layer } from "effect";
 class Clock extends Context.Service<Clock, { readonly now: number }>()("Clock") {}
+export const readInsideOperation = Effect.gen(function* () {
+  return yield* Clock.pipe(Effect.provide(Layer.succeed(Clock, { now: 0 })));
+});
 export const read: Effect.Effect<number> = Effect.map(Clock, clock => clock.now);
 export const failure: Effect.Effect<never> = Effect.fail("offline");
 export const asserted = Effect.fail("offline") as Effect.Effect<never>;
@@ -42,10 +45,9 @@ import { readFileSync } from "node:fs";
 
 const root = process.argv[2];
 const { diagnostics } = JSON.parse(readFileSync(root + "/result.json", "utf8"));
-const errors = diagnostics.filter(diagnostic => diagnostic.severity === "error");
-const expectRule = (file, code) => assert.ok(
-  errors.some(error => error.filename === root + "/" + file && error.code === code),
-  `Missing ${code} in ${file}. Received ${JSON.stringify(errors)}`,
+const expectRule = (file, code, severity = "error") => assert.ok(
+  diagnostics.some(d => d.filename === root + "/" + file && d.code === code && d.severity === severity),
+  `Missing ${severity} ${code} in ${file}. Received ${JSON.stringify(diagnostics)}`,
 );
 for (const rule of [
   "effecttsgo(floating-effect)",
@@ -59,4 +61,5 @@ for (const rule of [
   expectRule("apps/example/src/invalid.ts", rule);
 }
 expectRule("tests/invalid.test.ts", "typescript(no-unsafe-assignment)");
+expectRule("apps/example/src/invalid.ts", "effecttsgo(strict-effect-provide)", "warning");
 JS
