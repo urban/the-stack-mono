@@ -1,4 +1,14 @@
-import { Effect, Exit, Layer, ManagedRuntime, Option, Schedule, Schema, Stream } from "effect";
+import {
+  Clock,
+  Effect,
+  Exit,
+  Layer,
+  ManagedRuntime,
+  Option,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,11 +48,12 @@ const proposal = (expiresAt = Date.now() + 60_000) =>
 
 const call = (request: ReviewRequest, name: keyof typeof reviewTools.tools) =>
   Effect.gen(function* () {
-    const tools = yield* reviewTools;
+    const handlers = yield* Layer.build(reviewHandlers(request));
+    const tools = yield* Effect.provideContext(reviewTools, handlers);
     const stream = yield* tools.handle(name, {});
     const values = yield* Stream.runCollect(stream);
     return values.map((entry) => entry.result);
-  }).pipe(Effect.provide(reviewHandlers(request)));
+  }).pipe(Effect.scoped);
 
 const until =
   (expected: string) =>
@@ -245,26 +256,22 @@ test("a late decision and a delayed approved action both expire without a write"
   const h = await harness();
   const request = proposal();
   await h.request(request);
-  // Preflight sees a waiting request. Simulate crossing the deadline before
-  // the writer acquires its lock, without changing the Cluster runner's clock.
-  const late = approve(request).pipe(
-    Effect.updateService(ReviewStore, (store) => ({
-      ...store,
-      accept: (target, actor, decision) =>
-        TestClock.setTime(target.expiresAt).pipe(
-          Effect.andThen(store.accept(target, actor, decision)),
-          Effect.provide(TestClock.layer()),
-        ),
-    })),
-  );
-  expect((await h.runner.runPromise(Effect.flip(late)))._tag).toBe("ReviewUnavailable");
-  await h.runner.runPromise(approve(request));
-  const store = await h.runner.runPromise(Effect.service(ReviewStore));
-  const delayed = TestClock.setTime(request.expiresAt).pipe(
-    Effect.andThen(store.apply(request)),
-    Effect.provide(TestClock.layer()),
-  );
-  expect(await h.runner.runPromise(delayed)).toBe("Expired");
+  await Effect.gen(function* () {
+    // Only the writer crosses the deadline. Preflight and Cluster keep the live clock.
+    const clock = yield* TestClock.make();
+    yield* clock.setTime(request.expiresAt);
+    const atExpiry = Effect.provideService(Clock.Clock, clock);
+    const late = approve(request).pipe(
+      Effect.updateService(ReviewStore, (store) => ({
+        ...store,
+        accept: (target, actor, decision) => atExpiry(store.accept(target, actor, decision)),
+      })),
+    );
+    expect((yield* Effect.flip(late))._tag).toBe("ReviewUnavailable");
+    yield* approve(request);
+    const store = yield* ReviewStore;
+    expect(yield* atExpiry(store.apply(request))).toBe("Expired");
+  }).pipe(Effect.scoped, h.runner.runPromise);
   expect(await h.notes.runPromise(listNotes)).toEqual([h.note]);
 });
 

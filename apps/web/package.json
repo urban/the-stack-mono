@@ -14,6 +14,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/ui-devtools": "catalog:",
+    "@effect/vitest": "catalog:",
     "@repo/host": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"

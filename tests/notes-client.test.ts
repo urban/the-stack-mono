@@ -1,4 +1,4 @@
-import { Effect, Fiber, Predicate } from "effect";
+import { Effect, Fiber, Layer, ManagedRuntime, Predicate } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { once } from "node:events";
@@ -31,21 +31,23 @@ test("the browser deadline cancels an unfinished RPC response body without repla
       return response;
     };
 
-    await Effect.gen(function* () {
-      const notes = yield* NotesClient;
-      const write = yield* notes.create("Pending").pipe(Effect.flip, Effect.forkChild);
-      yield* Effect.promise(() => headers.promise);
-      yield* TestClock.adjust("5 seconds");
-      expect((yield* Fiber.join(write))._tag).toBe("TimeoutError");
-      yield* Effect.promise(() => disconnected.promise);
-      expect(requests).toBe(1);
-    }).pipe(
-      Effect.provide(notesHttpLayer(`http://127.0.0.1:${address.port}/rpc`)),
-      Effect.provideService(FetchHttpClient.Fetch, observeHeaders),
-      Effect.provide(TestClock.layer()),
-      Effect.timeout("3 seconds"),
-      Effect.scoped,
-      Effect.runPromise,
+    const transport = notesHttpLayer(`http://127.0.0.1:${address.port}/rpc`).pipe(
+      Layer.provideMerge(TestClock.layer()),
+      Layer.provide(Layer.succeed(FetchHttpClient.Fetch, observeHeaders)),
+    );
+    await using runtime = ManagedRuntime.make(transport);
+    // The test watchdog uses wall time even while the client clock is stopped.
+    await runtime.runPromise(
+      Effect.gen(function* () {
+        const notes = yield* NotesClient;
+        const write = yield* notes.create("Pending").pipe(Effect.flip, Effect.forkChild);
+        yield* Effect.promise(() => headers.promise);
+        yield* TestClock.adjust("5 seconds");
+        expect((yield* Fiber.join(write))._tag).toBe("TimeoutError");
+        yield* Effect.promise(() => disconnected.promise);
+        expect(requests).toBe(1);
+      }),
+      { signal: AbortSignal.timeout(3000) },
     );
   } finally {
     server.closeAllConnections();
