@@ -213,6 +213,20 @@ pnpm test:lint
 
 The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` command without repairs on a temporary project. They require valid code to pass and check individual error codes for floating Effects, lost promises, missing services, hidden failures and unsafe assignments in source and tests. A separate example supplies a Layer inside an operation and must trigger the `strict-effect-provide` warning.
 
+**Effect warnings**
+
+`pnpm lint` prints the patched linter's diagnostics and applies fixes. After formatting,
+`pnpm lint:warnings` checks the final source without writing. It compares each Effect API
+notice with [the inventory](effect-warnings.txt) by file, rule, qualified API and trimmed
+source line. Line numbers can shift. Repeated uses count separately. Any other Effect
+warning fails the check.
+
+Fix new warnings in source. Remove the corresponding row when you resolve a warning.
+If you edit a line that retains the same API use, review the change and update only the
+source text in its row. The check rejects stale rows and increases for any file, rule
+and API compared with local `HEAD` or the pull request's base commit. Run `pnpm check`
+again before committing. Never regenerate the inventory to accept new warnings.
+
 Run `pnpm --silent lint:types --format=json .` to review diagnostics by rule. For a Layer warning, identify who acquires and releases the resource. The [CLI](apps/cli/src/main.ts) scopes the platform to one invocation. The [Play tests](apps/web/src/NotesApp.test.ts) build a fresh host per test. The [RPC test](tests/rpc-cli.test.ts) shares one transport across separately scoped clients. Keep unstable and experimental API notices visible when reviewing the pinned Effect versions.
 
 | Check                 | Evidence                                                                                                                                                          |

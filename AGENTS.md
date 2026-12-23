@@ -14,6 +14,8 @@ Recheck permission, expiry and the exact proposal inside the Notes writer. Commi
 
 ## Implementation and verification
 
+Keep Effect warnings visible. Fix new warnings and remove resolved rows from [the inventory](effect-warnings.txt). For a retained use, review any source text change against the original site. Never add allowances or regenerate the inventory to pass.
+
 Use Effect-native services, Schema, RPC, CLI, UI, and SQL. Domain rules and capability contracts belong to core; SQLite implements those contracts. Browser-safe exports must never import database or host code. Hosts own provider selection, migration readiness, and resource scopes.
 
 Use explicit workspace exports and local runtime dependencies. Keep [web declarations](apps/web/src/interaction.ts) and [client requirements](apps/web/src/client.ts) independent of handlers and HTTP. Keep tests, fixtures and Workbench cases in web isolated from the live transport. Root integration tests exercise real providers on disposable data. When changing an import boundary, check an accepted path and a forbidden path through [the dependency graph](tests/boundaries.test.ts).

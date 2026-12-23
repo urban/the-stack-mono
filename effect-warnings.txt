@@ -1,0 +1,168 @@
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	@effect/platform-node/NodeRuntime#runMain	NodeRuntime.runMain({ disableErrorReporting: true }),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	@effect/platform-node/NodeServices#layer	const platform = NodeServices.layer.pipe(
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Argument#Int	revision: Argument.Int("revision").pipe(Argument.withSchema(NoteRevision)),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Argument#String	const title = Argument.String("title");
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Argument#String	id: Argument.String("id").pipe(Argument.withSchema(NoteId)),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Argument#withSchema	id: Argument.String("id").pipe(Argument.withSchema(NoteId)),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Argument#withSchema	revision: Argument.Int("revision").pipe(Argument.withSchema(NoteRevision)),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/CliError#isCliError	if (CliError.isCliError(error)) {
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#make	const create = Command.make("create", { title }, (args) =>
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#make	const list = Command.make("list", {}, () =>
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#make	const rename = Command.make(
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#make	const root = Command.make("notes");
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#provide	Command.provide(() => localServices("cli", manifest.version)),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#run	Command.run({ version: manifest.version }),
+apps/cli/src/main.ts	effecttsgo(unstable-api-usage)	effect/cli/Command#withSubcommands	Command.withSubcommands([list, create, rename]),
+apps/server/src/main.ts	effecttsgo(unstable-api-usage)	@effect/platform-node/NodeRuntime#runMain	NodeRuntime.runMain({ disableErrorReporting: true }),
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	@effect/platform-node/NodeHttpServer#layer	NodeHttpServer.layer(createServer, {
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/ByteSize#kibibytes	Effect.provideService(http, HttpIncomingMessage.MaxBodySize, ByteSize.kibibytes(64)),
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/http/HttpIncomingMessage#MaxBodySize	Effect.provideService(http, HttpIncomingMessage.MaxBodySize, ByteSize.kibibytes(64)),
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/http/HttpRouter#add	const Health = HttpRouter.add("GET", "/health", Effect.succeed(HttpServerResponse.text("ready")));
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/http/HttpRouter#serve	return HttpRouter.serve(Layer.merge(RpcRoutes, Health), {
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/http/HttpServerResponse#text	const Health = HttpRouter.add("GET", "/health", Effect.succeed(HttpServerResponse.text("ready")));
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcSerialization#layerNdjson	}).pipe(Layer.provide(Handlers), Layer.provide(RpcSerialization.layerNdjson));
+apps/server/src/server.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcServer#layerHttp	const RpcRoutes = RpcServer.layerHttp({
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/Command#Service	class LoadNote extends Command.Service<LoadNote>()("workbench/LoadNote", {
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/Command#Service	class ReleaseResponse extends Command.Service<ReleaseResponse>()("workbench/ReleaseResponse", {}) {}
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	const Content = UiSchema.TaggedEnum({ Loading: {}, Ready: { note: Note }, Failed: {} });
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	const Message = UiSchema.TaggedEnum({
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/html/Html#component	const NoteDrawer = Html.component({
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/kit/Dialog#Dialog	Dialog(h, {
+apps/web/src/NoteDrawer.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Case#make	export const noteDrawerCases = Case.make(NoteDrawer, {
+apps/web/src/NotesApp.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Case#make	export const notesCases = Case.make(NotesApp, {
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#label	const createTitle = HtmlLocator.label("Note title");
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#label	const renameTitle = HtmlLocator.label("Rename title");
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	.expect(HtmlLocator.role("button", { name: "Renamed in Play" }))
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	const createButton = HtmlLocator.role("button", { name: "Create note" });
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	const saveButton = HtmlLocator.role("button", { name: "Save title" });
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	yield* play.expect(HtmlLocator.role("button", { name: "Keep this edit" })).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	yield* play.expect(HtmlLocator.role("button", { name: "My roadmap draft" })).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlLocator#role	yield* play.expect(HtmlLocator.role("status")).toHaveText("Note saved.");
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlPlay#fromCase	const play = yield* HtmlPlay.fromCase(cases.restored);
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlPlay#fromCase	const play = yield* HtmlPlay.fromCase(notesCases.empty);
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlPlay#fromCase	const play = yield* HtmlPlay.fromCase(notesCases["rename-conflict"]);
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/HtmlScene#make	const scene = yield* HtmlScene.make(NotesApp, props);
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Case#make	const cases = Case.make(NotesApp, {
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Locator#text	yield* play.expect(Locator.text("Draft based on revision 2")).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Locator#text	yield* play.expect(Locator.text("Editing revision 1")).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Locator#text	yield* play.expect(Locator.text("Editing revision 2")).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Locator#text	yield* play.expect(Locator.text("Editing revision 3")).toExist();
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Story#make	const makeStory = Story.make(NotesApp, props);
+apps/web/src/NotesApp.test.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/TestHost#layer	layer(TestHost.layer(), { buildPerTest: true, excludeTestServices: true })((it) => {
+apps/web/src/NotesApp.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#layer	layer(TestHost.layer(), { buildPerTest: true, excludeTestServices: true })((it) => {
+apps/web/src/NotesApp.ts	effecttsgo(experimental-api-usage)	effect/ui/html/Html#component	export const NotesApp = Html.component({
+apps/web/src/NotesApp.ts	effecttsgo(unstable-api-usage)	effect/reactivity/AsyncResult#match	AsyncResult.match(h.queries.notes, {
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#ByTag	type Calls = Rpc.ByTag<RpcGroup.Rpcs<typeof NotesRpc>>;
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#Error	Rpc.Error<Call> | RpcClientError | Cause.TimeoutError
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#Payload	readonly rename: (note: Rpc.Payload<Calls["RenameNote"]>) => Reply<Calls["RenameNote"]>;
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#Payload	title: Rpc.Payload<Calls["CreateNote"]>["title"],
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#Success	Rpc.Success<Call>,
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClientError#RpcClientError	Rpc.Error<Call> | RpcClientError | Cause.TimeoutError
+apps/web/src/client.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcGroup#Rpcs	type Calls = Rpc.ByTag<RpcGroup.Rpcs<typeof NotesRpc>>;
+apps/web/src/components/Button.ts	effecttsgo(experimental-api-usage)	effect/ui/html/Html#H	h: Html.H<Msg>,
+apps/web/src/components/Button.ts	effecttsgo(experimental-api-usage)	effect/ui/kit/Button#Button	KitButton(h, {
+apps/web/src/components/Button.ts	effecttsgo(experimental-api-usage)	effect/ui/kit/Button#ButtonElement	readonly element?: ButtonElement<Msg>;
+apps/web/src/components/ButtonGallery.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	const Message = UiSchema.TaggedEnum({ Pressed: { label: Schema.String } });
+apps/web/src/components/ButtonGallery.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/html/Html#component	const ButtonGallery = Html.component({
+apps/web/src/components/ButtonGallery.cases.ts	effecttsgo(experimental-api-usage)	effect/ui/testing/Case#make	export const buttonGalleryCases = Case.make(ButtonGallery, { matrix: { props: {} } });
+apps/web/src/handlers.ts	effecttsgo(experimental-api-usage)	effect/ui/Query#layer	export const AppLayers = Layer.mergeAll(create, rename, refresh, Query.layer()).pipe(
+apps/web/src/http.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#RequestInit	Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+apps/web/src/http.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#layer	Layer.provide(FetchHttpClient.layer),
+apps/web/src/http.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClient#layerProtocolHttp	RpcClient.layerProtocolHttp({ url }).pipe(
+apps/web/src/http.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClient#make	const client = yield* RpcClient.make(NotesRpc);
+apps/web/src/http.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcSerialization#layerNdjson	Layer.provide(RpcSerialization.layerNdjson),
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/Command#Service	export class Create extends Command.Service<Create>()("notes/Create", {
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/Command#Service	export class Refresh extends Command.Service<Refresh>()("notes/Refresh", {
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/Command#Service	export class Rename extends Command.Service<Rename>()("notes/Rename", {
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/Query#Service	export class AllNotes extends Query.Service<AllNotes>()("notes/AllNotes", {
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/Query#Tag	const NotesTag = Query.Tag("notes");
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	export const Editor = UiSchema.TaggedEnum({
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	export const Message = UiSchema.TaggedEnum({
+apps/web/src/interaction.ts	effecttsgo(experimental-api-usage)	effect/ui/UiSchema#TaggedEnum	export const Workspace = UiSchema.TaggedEnum({
+apps/web/src/main.ts	effecttsgo(experimental-api-usage)	effect/ui/html/BrowserHost#mount	BrowserHost.mount(NotesApp, {}, container).pipe(
+apps/web/vite.config.ts	effecttsgo(experimental-api-usage)	@effect/ui-devtools/node/DevToolsVite#plugin	DevToolsVite.plugin({
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("a 503 starts fresh attempts after 100 and 200 ms, all within one deadline", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("a batch keeps expected item failures in order and propagates a malformed body", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("an oversized response stops before JSON acceptance", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("interrupting backoff cancels the pending retry", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("only exhausted Busy attempts may reach the backup", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("the deadline cancels an unfinished response body after headers", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("the lookup budget expires before a long Retry-After can resend", () =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/ByteSize#kibibytes	ByteSize.kibibytes(4),
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/Stream#limitBytes	Stream.limitBytes<HttpClientError.HttpClientError | BodyTooLarge, never>(
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#HttpClient	HttpClient.HttpClient,
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#HttpClient	const client = yield* HttpClient.HttpClient;
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#HttpClient	const reads = (client: HttpClient.HttpClient) =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#filterStatusOk	HttpClient.filterStatusOk,
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#make	HttpClient.make((request, url, signal) =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#retryTransient	HttpClient.retryTransient({ times: 2, schedule: Schedule.exponential("100 millis") }),
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#transformResponse	HttpClient.transformResponse((send) =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClient#withScope	HttpClient.withScope,
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientError#DecodeError	reason: new HttpClientError.DecodeError({ request: response.request, response }),
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientError#HttpClientError	(e) => e._tag === "HttpClientError" && e.response?.status === 404,
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientError#HttpClientError	Stream.limitBytes<HttpClientError.HttpClientError | BodyTooLarge, never>(
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientError#HttpClientError	new HttpClientError.HttpClientError({
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientResponse#HttpClientResponse	const readJson = (response: HttpClientResponse.HttpClientResponse) =>
+packages/core/src/http-policy.test.ts	effecttsgo(unstable-api-usage)	effect/http/HttpClientResponse#fromWeb	Effect.map(respond(url, signal), (response) => HttpClientResponse.fromWeb(request, response)),
+packages/core/src/notes.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#it	it.effect("title normalization is idempotent for schema-generated strings", () =>
+packages/core/src/notes.test.ts	effecttsgo(unstable-api-usage)	@effect/vitest#layer	layer(notesTestLayer(), { buildPerTest: true })((it) => {
+packages/core/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/Arbitrary#checkEffect	const result = yield* Arbitrary.checkEffect(
+packages/core/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/Arbitrary#schema	Arbitrary.schema(Schema.String),
+packages/core/src/protocol/rpc.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#make	Rpc.make("CreateNote", {
+packages/core/src/protocol/rpc.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#make	Rpc.make("ListNotes", { success: Schema.Array(Note), error: StorageFailure }),
+packages/core/src/protocol/rpc.ts	effecttsgo(unstable-api-usage)	effect/rpc/Rpc#make	Rpc.make("RenameNote", {
+packages/core/src/protocol/rpc.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcGroup#make	export const NotesRpc = RpcGroup.make(
+packages/core/src/review-handlers.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableClock#sleep	DurableClock.sleep({ name: "Expiry", duration: remaining, inMemoryThreshold: 0 }).pipe(
+packages/core/src/review-handlers.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableDeferred#await	DurableDeferred.await(humanDecision),
+packages/core/src/review-handlers.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableDeferred#raceAll	yield* DurableDeferred.raceAll({
+packages/core/src/review-handlers.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableDeferred#succeed	yield* delivery(DurableDeferred.succeed(humanDecision, { token, value: state }));
+packages/core/src/review-handlers.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableDeferred#tokenFromPayload	const token = yield* DurableDeferred.tokenFromPayload(humanDecision, {
+packages/core/src/review.test.ts	effecttsgo(unstable-api-usage)	effect/workflow/WorkflowEngine#WorkflowEngine	type Services = WorkflowEngine.WorkflowEngine | ReviewStore;
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/ai/Tool#make	Tool.make("RequestReview", {
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/ai/Tool#make	Tool.make("ReviewStatus", {
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/ai/Toolkit#make	export const reviewTools = Toolkit.make(
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/DurableDeferred#make	export const humanDecision = DurableDeferred.make("HumanDecision", { success: Decision });
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/Workflow#SuspendOnFailure	}).annotate(Workflow.SuspendOnFailure, true);
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/Workflow#make	export const reviewRename = Workflow.make("ApplyReviewedRename", {
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/WorkflowEngine#WorkflowEngine	dependencies: [WorkflowEngine.WorkflowEngine, ReviewStore],
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/WorkflowEngine#WorkflowEngine	dependencies: [WorkflowEngine.WorkflowEngine, ReviewStore],
+packages/core/src/review.ts	effecttsgo(unstable-api-usage)	effect/workflow/WorkflowEngine#WorkflowEngine	type Services = WorkflowEngine.WorkflowEngine | ReviewStore;
+packages/db-sqlite/src/migrations.ts	effecttsgo(unstable-api-usage)	effect/sql/Migrator#fromRecord	export const migrations = Migrator.fromRecord({
+packages/db-sqlite/src/migrations.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/migrations.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.test.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	@effect/sql-sqlite-node/SqliteClient#layer	const database = SqliteClient.layer({ filename, busyTimeout: "1 second", disableWAL: true });
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	@effect/sql-sqlite-node/SqliteMigrator#run	Effect.andThen(SqliteMigrator.run({ loader: migrations })),
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/Migrator#MigrationError	new Migrator.MigrationError({
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlError#SqlError	const failure = (error: SqlError.SqlError | Schema.SchemaError) =>
+packages/db-sqlite/src/notes.ts	effecttsgo(unstable-api-usage)	effect/sql/Statement#Statement	const rows = (statement: Statement.Statement<object>) => statement.pipe(Effect.flatMap(decode));
+packages/db-sqlite/src/review-migrations.ts	effecttsgo(unstable-api-usage)	effect/sql/Migrator#fromRecord	export const reviewMigrations = Migrator.fromRecord({
+packages/db-sqlite/src/review-migrations.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/review-storage.ts	effecttsgo(unstable-api-usage)	@effect/sql-sqlite-node/SqliteClient#layer	export const reviewStorage = (filename: string) => SqliteClient.layer({ filename });
+packages/db-sqlite/src/review-storage.ts	effecttsgo(unstable-api-usage)	@effect/sql-sqlite-node/SqliteMigrator#run	yield* SqliteMigrator.run({ loader: reviewMigrations, table: "review_migrations" });
+packages/db-sqlite/src/review-storage.ts	effecttsgo(unstable-api-usage)	effect/sql/Migrator#MigrationError	return yield* new Migrator.MigrationError({
+packages/db-sqlite/src/review-storage.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/db-sqlite/src/review-storage.ts	effecttsgo(unstable-api-usage)	effect/sql/SqlClient#SqlClient	const sql = yield* SqlClient.SqlClient;
+packages/host/src/port.ts	effecttsgo(experimental-api-usage)	effect/Schema#Port	export const Port = Schema.Port.check(Schema.isGreaterThan(0)).pipe(Schema.brand("Port"));
+packages/host/src/review.ts	effecttsgo(unstable-api-usage)	effect/cluster/ClusterWorkflowEngine#layer	Layer.provideMerge(ClusterWorkflowEngine.layer),
+packages/host/src/review.ts	effecttsgo(unstable-api-usage)	effect/cluster/SingleRunner#layer	SingleRunner.layer({
+packages/host/src/review.ts	effecttsgo(unstable-api-usage)	effect/crypto/Digest#layerWebCrypto	Layer.provide([reviewStorage(join(directory, "cluster.sqlite")), Digest.layerWebCrypto]),
+packages/host/src/telemetry.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#layer	}).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer));
+packages/host/src/telemetry.ts	effecttsgo(unstable-api-usage)	effect/observability/OtlpSerialization#layerJson	}).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer));
+packages/host/src/telemetry.ts	effecttsgo(unstable-api-usage)	effect/observability/OtlpTracer#layer	OtlpTracer.layer({
+tests/notes-client.test.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#Fetch	Layer.provide(Layer.succeed(FetchHttpClient.Fetch, observeHeaders)),
+tests/notes.browser.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/BrowserHost#mount	mount: Layer.build(BrowserHost.mount(NotesApp, {}, container)).pipe(
+tests/notes.browser.test.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#Fetch	Effect.provideService(FetchHttpClient.Fetch, lostReply),
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#Fetch	Effect.provideService(FetchHttpClient.Fetch, loseReply),
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/http/FetchHttpClient#layer	Layer.provide(FetchHttpClient.layer),
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClient#layerProtocolHttp	const clientLayer = RpcClient.layerProtocolHttp({ url: `http://127.0.0.1:${port}/rpc` }).pipe(
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClient#make	const connect = RpcClient.make(NotesRpc);
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcClientError#RpcClientError	type TransportFailure = RpcClientError | Cause.TimeoutError;
+tests/rpc-cli.test.ts	effecttsgo(unstable-api-usage)	effect/rpc/RpcSerialization#layerNdjson	Layer.provide(RpcSerialization.layerNdjson),
+tests/workbench.browser.test.ts	effecttsgo(experimental-api-usage)	effect/ui/html/testing/BrowserCase#mount	yield* BrowserCase.mount(noteDrawerCases["close-while-loading"], container);
