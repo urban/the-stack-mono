@@ -169,18 +169,14 @@ it.effect("a failed migration blocks the store even when the old notes table is 
   Effect.gen(function* () {
     const filename = yield* databaseFile;
     seedVersionOne(filename);
-    const db = new DatabaseSync(filename);
-    try {
-      db.exec("CREATE INDEX note_event_history ON note_events (title)");
-      const failure = yield* Effect.flip(Effect.flatMap(open(filename), (run) => run(listNotes)));
-      expect(failure.message).toMatch(/migration/i);
-      expect(db.prepare("SELECT migration_id FROM effect_sql_migrations").all()).toEqual([
-        { migration_id: 1 },
-      ]);
-      expect(db.prepare("SELECT title FROM notes").all()).toEqual([{ title: "Second" }]);
-    } finally {
-      db.close();
-    }
+    const db = yield* Effect.acquireDisposable(Effect.sync(() => new DatabaseSync(filename)));
+    db.exec("CREATE INDEX note_event_history ON note_events (title)");
+    const failure = yield* Effect.flip(Effect.flatMap(open(filename), (run) => run(listNotes)));
+    expect(failure.message).toMatch(/migration/i);
+    expect(db.prepare("SELECT migration_id FROM effect_sql_migrations").all()).toEqual([
+      { migration_id: 1 },
+    ]);
+    expect(db.prepare("SELECT title FROM notes").all()).toEqual([{ title: "Second" }]);
   }),
 );
 
@@ -217,7 +213,7 @@ for (const [issue, damage] of [
     Effect.gen(function* () {
       const filename = yield* databaseFile;
       seedVersionOne(filename);
-      using db = new DatabaseSync(filename);
+      const db = yield* Effect.acquireDisposable(Effect.sync(() => new DatabaseSync(filename)));
       db.exec(damage);
       const schema = () => db.prepare("SELECT sql FROM sqlite_schema ORDER BY name").all();
       const before = schema();

@@ -112,7 +112,9 @@ it.live("RPC and CLI use the same operations and persisted data", () =>
           }),
         );
         expect(oversized.status).toBe(413);
-        using locker = new DatabaseSync(filename);
+        const locker = yield* Effect.acquireDisposable(
+          Effect.sync(() => new DatabaseSync(filename)),
+        );
         // Reuse the HTTP protocol, but give each session a fresh, scoped RPC client.
         const transport = Effect.provideContext(yield* Layer.build(clientLayer));
         const connect = RpcClient.make(NotesRpc);

@@ -93,10 +93,7 @@ const harness = (canRename: CanRename = () => true) =>
       ),
     );
     const note = yield* notes(createNote(proposal().noteId, "Original"));
-    const db = yield* Effect.acquireRelease(
-      Effect.sync(() => new DatabaseSync(filename)),
-      (connection) => Effect.sync(() => connection.close()),
-    );
+    const db = yield* Effect.acquireDisposable(Effect.sync(() => new DatabaseSync(filename)));
     const events = () => db.prepare("SELECT title, revision FROM note_events ORDER BY rowid").all();
 
     // Start Cluster only on first use. A restart closes its scope but keeps Notes open.
@@ -371,7 +368,9 @@ it.live("Cluster storage failures are safe to report and the same proposal can r
     const h = yield* harness();
     const request = proposal();
     yield* h.run(Effect.void);
-    using cluster = new DatabaseSync(join(h.directory, "cluster.sqlite"));
+    const cluster = yield* Effect.acquireDisposable(
+      Effect.sync(() => new DatabaseSync(join(h.directory, "cluster.sqlite"))),
+    );
     cluster.exec(
       "CREATE TRIGGER fail_submission BEFORE INSERT ON cluster_messages BEGIN SELECT RAISE(ABORT, 'private fixture'); END",
     );
@@ -380,13 +379,15 @@ it.live("Cluster storage failures are safe to report and the same proposal can r
     expect(submission).toMatchObject(unavailable);
     cluster.exec("DROP TRIGGER fail_submission");
     yield* h.request(request);
-    cluster.exec("ALTER TABLE cluster_replies RENAME TO unavailable_replies");
-    try {
-      const poll = yield* h.run(Effect.flip(reviewStatus(request)));
-      expect(poll).toMatchObject(unavailable);
-    } finally {
-      cluster.exec("ALTER TABLE unavailable_replies RENAME TO cluster_replies");
-    }
+    const poll = yield* Effect.acquireUseRelease(
+      Effect.sync(() => cluster.exec("ALTER TABLE cluster_replies RENAME TO unavailable_replies")),
+      () => h.run(Effect.flip(reviewStatus(request))),
+      () =>
+        Effect.sync(() =>
+          cluster.exec("ALTER TABLE unavailable_replies RENAME TO cluster_replies"),
+        ),
+    );
+    expect(poll).toMatchObject(unavailable);
     yield* h.run(approve(request));
     yield* h.run(resumeReview(request));
     expect(yield* h.waitFor(request, "Renamed")).toBe("Renamed");
