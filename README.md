@@ -200,6 +200,10 @@ pnpm check
 
 Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/workflows/check.yml) runs the same gate on Linux for pull requests and pushes to `main`. It fails if automatic fixes change tracked files. The `main` branch requires a pull request and a passing GitHub Actions `check` job. No bypass is allowed.
 
+### Required feedback checks
+
+The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.
+
 This maintained repository installs Lefthook during `pnpm install` through its approved build and `prepare` script. The [pre-commit hook](lefthook.yml) runs `pnpm check` and stages repairs on already staged paths. Review the staged diff and preserve unrelated edits. Stop and resolve any restoration conflict.
 
 A new scaffold may already have hooks. Keep `allowBuilds.lefthook` set to `false` there and omit `prepare`. Run `pnpm exec lefthook install` only with authorization after confirming the Git root, checking `git config --get core.hooksPath` and inspecting existing hooks for conflicts.

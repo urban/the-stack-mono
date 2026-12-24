@@ -14,6 +14,8 @@ Recheck permission, expiry and the exact proposal inside the Notes writer. Commi
 
 ## Implementation and verification
 
+For unfamiliar Effect APIs, read the consuming workspace's `node_modules/effect/AGENTS.md`, relevant examples and implementation. Check relevant tests in the matching upstream release when missing locally. Cite the version, paths and behavior you verified. Treat package files as read-only and import public exports.
+
 Unstable and experimental Effect APIs are allowed. Keep both API usage rules disabled in the shared Oxlint defaults. Fix all reported Effect warnings and lint errors.
 
 Use `it.effect` from `@effect/vitest` for tests that run Effect programs. Use `it.live` when the test depends on real time. Let the runner close each test scope and use narrower scopes for resources that must close before the next assertion.
