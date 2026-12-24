@@ -28,10 +28,10 @@ echo 'export { default } from "./defaults/oxlint.ts";' > oxlint.config.ts
 echo 'import { testDefaults } from "./defaults/vitest.ts"; export default {test:testDefaults};' > vitest.config.ts
 cat > consumer.test.ts <<'TS'
 import { Effect } from "effect";
-import { expect, test } from "@effect/vitest";
-test("runs an Effect", () => {
-  expect(Effect.runSync(Effect.succeed(42))).toBe(42);
-});
+import { expect, it } from "@effect/vitest";
+it.effect("runs an Effect", () => Effect.gen(function* () {
+  expect(yield* Effect.succeed(42)).toBe(42);
+}));
 TS
 
 pnpm install --no-frozen-lockfile

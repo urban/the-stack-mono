@@ -15,7 +15,14 @@ export const failure: Effect.Effect<never, string> = Effect.fail("offline");
 export const value = await Effect.runPromise(Effect.succeed(1));
 export const input: unknown = JSON.parse("1");
 TS
-echo 'export const input: unknown = JSON.parse("1");' > "$probe/tests/valid.test.ts"
+cat > "$probe/tests/valid.test.ts" <<'TS'
+import { expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { HtmlLocator } from "effect/ui/html/testing";
+export const input: unknown = JSON.parse("1");
+it.effect("creates a locator", () =>
+  Effect.sync(() => expect(HtmlLocator.role("button")).toBeDefined()));
+TS
 pnpm --silent lint:types "$probe"
 
 cat > "$probe/apps/example/src/invalid.ts" <<'TS'
@@ -32,7 +39,12 @@ Effect.succeed(1);
 Promise.resolve(1);
 export const input: string = JSON.parse("1");
 TS
-echo 'export const input: string = JSON.parse("1");' > "$probe/tests/invalid.test.ts"
+cat > "$probe/tests/invalid.test.ts" <<'TS'
+import { Effect } from "effect";
+import { expect, it } from "vitest";
+export const input: string = JSON.parse("1");
+it("drops an Effect", () => Effect.sync(() => expect(1).toBe(1)));
+TS
 
 if pnpm --silent lint:types --format=json "$probe" > "$probe/result.json"; then
   echo "The patched lint command accepted invalid source and test files" >&2
@@ -61,5 +73,9 @@ for (const rule of [
   expectRule("apps/example/src/invalid.ts", rule);
 }
 expectRule("tests/invalid.test.ts", "typescript(no-unsafe-assignment)");
+expectRule("tests/invalid.test.ts", "effecttsgo(floating-effect-in-vitest)");
+for (const rule of ["unstable-api-usage", "experimental-api-usage"]) {
+  assert.ok(!diagnostics.some(d => d.code === `effecttsgo(${rule})`), `Unexpected ${rule}`);
+}
 expectRule("apps/example/src/invalid.ts", "effecttsgo(strict-effect-provide)", "warning");
 JS

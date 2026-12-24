@@ -26,6 +26,7 @@
     "@changesets/cli": "catalog:",
     "@cloudflare/oxlint-config": "catalog:",
     "@effect/tsgo": "catalog:",
+    "@effect/vitest": "catalog:",
     "@repo/core": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/browser-playwright": "catalog:",

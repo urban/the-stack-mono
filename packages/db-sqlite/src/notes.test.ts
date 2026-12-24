@@ -1,11 +1,11 @@
 import { NoteId, NoteRevision } from "@repo/core/contract";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test } from "vitest";
+import { expect, it } from "@effect/vitest";
 import { notesTestLayer } from "@repo/core/testing";
 import { Caller } from "@repo/core/contract";
 import { createNote, listNotes, renameNote } from "@repo/core";
@@ -14,16 +14,20 @@ import { sqliteLayer } from "./notes.ts";
 const sqlite = (filename: string) =>
   sqliteLayer(filename).pipe(Layer.provideMerge(Layer.succeed(Caller, { source: "test" })));
 
-const open = (filename: string) => ManagedRuntime.make(sqlite(filename));
+const databaseFile = Effect.acquireRelease(
+  Effect.sync(() => mkdtempSync(join(tmpdir(), "stack-sqlite-"))),
+  (directory) => Effect.sync(() => rmSync(directory, { recursive: true, force: true })),
+).pipe(Effect.map((directory) => join(directory, "notes.sqlite")));
 
-test.each(["memory", "sqlite"])(
-  "%s preserves identity, acceptance order and conflicts",
-  async (provider) => {
-    const directory = mkdtempSync(join(tmpdir(), "stack-store-"));
-    const layer =
-      provider === "memory" ? notesTestLayer() : sqlite(join(directory, "notes.sqlite"));
-    try {
-      await Effect.gen(function* () {
+const open = (filename: string) =>
+  Layer.build(sqlite(filename)).pipe(Effect.map((context) => Effect.provideContext(context)));
+
+for (const provider of ["memory", "sqlite"]) {
+  it.effect(`${provider} preserves identity, acceptance order and conflicts`, () =>
+    Effect.gen(function* () {
+      const layer = provider === "memory" ? notesTestLayer() : sqlite(yield* databaseFile);
+      const services = yield* Layer.build(layer);
+      yield* Effect.gen(function* () {
         const first = yield* createNote(NoteId.make("b"), " First ");
         expect(yield* Effect.flip(createNote(NoteId.make("bad"), "lone\ud800"))).toMatchObject({
           _tag: "InvalidTitle",
@@ -50,12 +54,10 @@ test.each(["memory", "sqlite"])(
           title: "Roadmap 🎯",
           revision: 1,
         });
-      }).pipe(Effect.provide(layer), Effect.runPromise);
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  },
-);
+      }).pipe(Effect.provideContext(services));
+    }),
+  );
+}
 
 const events = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -72,63 +74,55 @@ const applied = [
   { migration_id: 2, name: "event_history" },
 ];
 
-test("a fresh database commits each audit event with its note and reopens without replay", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-sqlite-"));
-  const filename = join(directory, "notes.sqlite");
-  let runtime = open(filename);
-
-  try {
-    const note = await runtime.runPromise(createNote(NoteId.make("one"), "  Saved "));
-    expect(await runtime.runPromise(history)).toEqual(applied);
-    await runtime.runPromise(renameNote(note.id, NoteRevision.make(1), " Renamed  "));
-    expect(
-      await runtime.runPromise(Effect.flip(renameNote(note.id, NoteRevision.make(1), "Stale"))),
-    ).toMatchObject({
-      _tag: "RevisionConflict",
-      current: { id: "one", title: "Renamed", revision: 2 },
-    });
-    await runtime.runPromise(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`CREATE TRIGGER reject_audit BEFORE INSERT ON note_events BEGIN SELECT RAISE(ABORT, 'fixture'); END`;
-      }),
-    );
-    expect(
-      (await runtime.runPromise(Effect.flip(createNote(NoteId.make("rollback"), "Not persisted"))))
-        ._tag,
-    ).toBe("StorageFailure");
-    expect(
-      (
-        await runtime.runPromise(
-          Effect.flip(renameNote(note.id, NoteRevision.make(2), "Not persisted")),
-        )
-      )._tag,
-    ).toBe("StorageFailure");
-    expect(await runtime.runPromise(listNotes)).toEqual([
-      { id: "one", title: "Renamed", revision: 2 },
-    ]);
-    await runtime.dispose();
-    // Leaving WAL requires exclusive access. A leaked connection would block it.
-    {
-      using probe = new DatabaseSync(filename);
-      expect(probe.prepare("PRAGMA journal_mode = DELETE").get()).toEqual({
-        journal_mode: "delete",
-      });
-    }
-    runtime = open(filename);
-    expect(await runtime.runPromise(listNotes)).toEqual([
-      { id: "one", title: "Renamed", revision: 2 },
-    ]);
-    expect(await runtime.runPromise(events)).toEqual([
-      { note_id: "one", revision: 1, title: "Saved" },
-      { note_id: "one", revision: 2, title: "Renamed" },
-    ]);
-    expect(await runtime.runPromise(history)).toEqual(applied);
-  } finally {
-    await runtime.dispose();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+it.effect(
+  "a fresh database commits each audit event with its note and reopens without replay",
+  () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* open(filename);
+          const note = yield* run(createNote(NoteId.make("one"), "  Saved "));
+          expect(yield* run(history)).toEqual(applied);
+          yield* run(renameNote(note.id, NoteRevision.make(1), " Renamed  "));
+          expect(
+            yield* run(Effect.flip(renameNote(note.id, NoteRevision.make(1), "Stale"))),
+          ).toMatchObject({
+            _tag: "RevisionConflict",
+            current: { id: "one", title: "Renamed", revision: 2 },
+          });
+          yield* run(
+            Effect.gen(function* () {
+              const sql = yield* SqlClient.SqlClient;
+              yield* sql`CREATE TRIGGER reject_audit BEFORE INSERT ON note_events BEGIN SELECT RAISE(ABORT, 'fixture'); END`;
+            }),
+          );
+          expect(
+            (yield* run(Effect.flip(createNote(NoteId.make("rollback"), "Not persisted"))))._tag,
+          ).toBe("StorageFailure");
+          expect(
+            (yield* run(Effect.flip(renameNote(note.id, NoteRevision.make(2), "Not persisted"))))
+              ._tag,
+          ).toBe("StorageFailure");
+          expect(yield* run(listNotes)).toEqual([{ id: "one", title: "Renamed", revision: 2 }]);
+        }),
+      );
+      // Leaving WAL requires exclusive access. A leaked connection would block it.
+      {
+        using probe = new DatabaseSync(filename);
+        expect(probe.prepare("PRAGMA journal_mode = DELETE").get()).toEqual({
+          journal_mode: "delete",
+        });
+      }
+      const run = yield* open(filename);
+      expect(yield* run(listNotes)).toEqual([{ id: "one", title: "Renamed", revision: 2 }]);
+      expect(yield* run(events)).toEqual([
+        { note_id: "one", revision: 1, title: "Saved" },
+        { note_id: "one", revision: 2, title: "Renamed" },
+      ]);
+      expect(yield* run(history)).toEqual(applied);
+    }),
+);
 
 // A frozen v1 database keeps this upgrade independent of today's migration code.
 const seedVersionOne = (filename: string) => {
@@ -147,46 +141,39 @@ const seedVersionOne = (filename: string) => {
   }
 };
 
-test("upgrading v1 indexes event history while preserving notes and past revisions", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-upgrade-"));
-  const filename = join(directory, "notes.sqlite");
-  const runtime = open(filename);
-  try {
+it.effect("upgrading v1 indexes event history while preserving notes and past revisions", () =>
+  Effect.gen(function* () {
+    const filename = yield* databaseFile;
     seedVersionOne(filename);
-    expect(await runtime.runPromise(listNotes)).toEqual([
-      { id: "existing", title: "Second", revision: 2 },
-    ]);
-    expect(await runtime.runPromise(history)).toEqual(applied);
+    const run = yield* open(filename);
+    expect(yield* run(listNotes)).toEqual([{ id: "existing", title: "Second", revision: 2 }]);
+    expect(yield* run(history)).toEqual(applied);
     expect(
-      await runtime.runPromise(
+      yield* run(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           return yield* sql`SELECT name FROM pragma_index_info('note_event_history') ORDER BY seqno`;
         }),
       ),
     ).toEqual([{ name: "note_id" }, { name: "revision" }]);
-    await runtime.runPromise(renameNote(NoteId.make("existing"), NoteRevision.make(2), "Third"));
-    expect(await runtime.runPromise(events)).toEqual([
+    yield* run(renameNote(NoteId.make("existing"), NoteRevision.make(2), "Third"));
+    expect(yield* run(events)).toEqual([
       { note_id: "existing", revision: 1, title: "First" },
       { note_id: "existing", revision: 2, title: "Second" },
       { note_id: "existing", revision: 3, title: "Third" },
     ]);
-  } finally {
-    await runtime.dispose();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+  }),
+);
 
-test("a failed migration blocks the store even when the old notes table is readable", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-blocked-"));
-  const filename = join(directory, "notes.sqlite");
-  const runtime = open(filename);
-  try {
+it.effect("a failed migration blocks the store even when the old notes table is readable", () =>
+  Effect.gen(function* () {
+    const filename = yield* databaseFile;
     seedVersionOne(filename);
     const db = new DatabaseSync(filename);
     try {
       db.exec("CREATE INDEX note_event_history ON note_events (title)");
-      await expect(runtime.runPromise(listNotes)).rejects.toThrow(/migration/i);
+      const failure = yield* Effect.flip(Effect.flatMap(open(filename), (run) => run(listNotes)));
+      expect(failure.message).toMatch(/migration/i);
       expect(db.prepare("SELECT migration_id FROM effect_sql_migrations").all()).toEqual([
         { migration_id: 1 },
       ]);
@@ -194,13 +181,10 @@ test("a failed migration blocks the store even when the old notes table is reada
     } finally {
       db.close();
     }
-  } finally {
-    await runtime.dispose();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+  }),
+);
 
-test.each([
+for (const [issue, damage] of [
   [
     "future ID",
     `CREATE INDEX note_event_history ON note_events (note_id, revision);
@@ -228,31 +212,27 @@ test.each([
     "missing index",
     "INSERT INTO effect_sql_migrations (migration_id, name) VALUES (2, 'event_history')",
   ],
-])("startup rejects %s without changing the schema", async (_, damage) => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-history-"));
-  const filename = join(directory, "notes.sqlite");
-  const runtime = open(filename);
-  try {
-    seedVersionOne(filename);
-    using db = new DatabaseSync(filename);
-    db.exec(damage);
-    const schema = () => db.prepare("SELECT sql FROM sqlite_schema ORDER BY name").all();
-    const before = schema();
-    const journal = db.prepare("PRAGMA journal_mode").get();
-    await expect(runtime.runPromise(Effect.void)).rejects.toThrow(/migration/i);
-    expect(schema()).toEqual(before);
-    expect(db.prepare("PRAGMA journal_mode").get()).toEqual(journal);
-  } finally {
-    await runtime.dispose();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+] as const) {
+  it.effect(`startup rejects ${issue} without changing the schema`, () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile;
+      seedVersionOne(filename);
+      using db = new DatabaseSync(filename);
+      db.exec(damage);
+      const schema = () => db.prepare("SELECT sql FROM sqlite_schema ORDER BY name").all();
+      const before = schema();
+      const journal = db.prepare("PRAGMA journal_mode").get();
+      const failure = yield* Effect.flip(open(filename));
+      expect(failure.message).toMatch(/migration/i);
+      expect(schema()).toEqual(before);
+      expect(db.prepare("PRAGMA journal_mode").get()).toEqual(journal);
+    }),
+  );
+}
 
-test("invalid stored data fails decoding before a note can leave the provider", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-invalid-"));
-  const filename = join(directory, "notes.sqlite");
-  const runtime = open(filename);
-  try {
+it.effect("invalid stored data fails decoding before a note can leave the provider", () =>
+  Effect.gen(function* () {
+    const filename = yield* databaseFile;
     seedVersionOne(filename);
     const db = new DatabaseSync(filename);
     try {
@@ -260,10 +240,8 @@ test("invalid stored data fails decoding before a note can leave the provider", 
     } finally {
       db.close();
     }
-    const failure = await runtime.runPromise(Effect.flip(listNotes));
+    const run = yield* open(filename);
+    const failure = yield* run(Effect.flip(listNotes));
     expect(failure._tag).toBe("StorageFailure");
-  } finally {
-    await runtime.dispose();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+  }),
+);

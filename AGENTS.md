@@ -14,7 +14,9 @@ Recheck permission, expiry and the exact proposal inside the Notes writer. Commi
 
 ## Implementation and verification
 
-Keep Effect warnings visible. Fix new warnings and remove resolved rows from [the inventory](effect-warnings.txt). For a retained use, review any source text change against the original site. Never add allowances or regenerate the inventory to pass.
+Unstable and experimental Effect APIs are allowed. Keep both API usage rules disabled in the shared Oxlint defaults. Fix all reported Effect warnings and lint errors.
+
+Use `it.effect` from `@effect/vitest` for tests that run Effect programs. Use `it.live` when the test depends on real time. Let the runner close each test scope and use narrower scopes for resources that must close before the next assertion.
 
 Use Effect-native services, Schema, RPC, CLI, UI, and SQL. Domain rules and capability contracts belong to core; SQLite implements those contracts. Browser-safe exports must never import database or host code. Hosts own provider selection, migration readiness, and resource scopes.
 

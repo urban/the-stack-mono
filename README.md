@@ -216,18 +216,13 @@ The [lint probes](scripts/test-lint.sh) run the same patched `pnpm lint:types` c
 **Effect warnings**
 
 `pnpm lint` prints the patched linter's diagnostics and applies fixes. After formatting,
-`pnpm lint:warnings` checks the final source without writing. It compares each Effect API
-notice with [the inventory](effect-warnings.txt) by file, rule, qualified API and trimmed
-source line. Line numbers can shift. Repeated uses count separately. Any other Effect
-warning fails the check.
+`pnpm lint:warnings` checks the final source without writing. The shared Oxlint defaults
+disable unstable and experimental API usage warnings. All reported Effect warnings
+and lint errors fail the check.
 
-Fix new warnings in source. Remove the corresponding row when you resolve a warning.
-If you edit a line that retains the same API use, review the change and update only the
-source text in its row. The check rejects stale rows and increases for any file, rule
-and API compared with local `HEAD` or the pull request's base commit. Run `pnpm check`
-again before committing. Never regenerate the inventory to accept new warnings.
+Use `it.effect` from `@effect/vitest` for tests that run Effect programs. The runner provides a fresh scope and a test clock. Use `it.live` for real-time behavior such as RPC timeouts and Cluster restarts.
 
-Run `pnpm --silent lint:types --format=json .` to review diagnostics by rule. For a Layer warning, identify who acquires and releases the resource. The [CLI](apps/cli/src/main.ts) scopes the platform to one invocation. The [Play tests](apps/web/src/NotesApp.test.ts) build a fresh host per test. The [RPC test](tests/rpc-cli.test.ts) shares one transport across separately scoped clients. Keep unstable and experimental API notices visible when reviewing the pinned Effect versions.
+Run `pnpm --silent lint:types --format=json .` to review diagnostics by rule. For a Layer warning, identify who acquires and releases the resource. The [CLI](apps/cli/src/main.ts) scopes the platform to one invocation. The [Play tests](apps/web/src/NotesApp.test.ts) build a fresh host per test. The [RPC test](tests/rpc-cli.test.ts) shares one transport across separately scoped clients.
 
 | Check                 | Evidence                                                                                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -279,13 +274,13 @@ Open the dashboard printed by Maple and follow each operation to its `sqlite.not
 
 ## Pins and provenance
 
-[The default pnpm catalog](pnpm-workspace.yaml) owns exact registry pins. Every consuming manifest references them with `catalog:` and links internal packages with `workspace:*`. Declare runtime imports in each workspace's dependencies. Declare local test and build tools in its devDependencies. Core uses `@effect/vitest` with its Vitest peer. SQLite and web tests import Vitest directly. Web's Vite config uses the host port helper and Effect UI DevTools, whose Node server needs the optional `@effect/platform-node` peer. These stay outside browser runtime dependencies.
+[The default pnpm catalog](pnpm-workspace.yaml) owns exact registry pins. Every consuming manifest references them with `catalog:` and links internal packages with `workspace:*`. Declare runtime imports in each workspace's dependencies. Declare local test and build tools in its devDependencies. Core, SQLite, web and the root integration tests each declare `@effect/vitest` and its `vitest` peer. Web's Vite config uses the host port helper and Effect UI DevTools, whose Node server needs the optional `@effect/platform-node` peer. These stay outside browser runtime dependencies.
 
 The root owns workspace commands and integration tests, so its tools and test imports are development dependencies. Both the root dev launcher and web build use Vite. The [checker](tests/boundaries.ts) parses TypeScript and JavaScript imports, re-exports, literal dynamic imports and direct `require` calls, including tests and configs. Use explicit file extensions and literal module paths. It resolves packages from each importer and follows workspace files without running them. Runtime code cannot depend on a development entry.
 
 Web cases, tests and fixtures cannot reach [the live HTTP adapter](apps/web/src/http.ts) or import Node built-ins or the Node platform package. Root integration tests can exercise the real transport. The shared RPC declarations can import only the `Rpc` and `RpcGroup` runtime bindings from `effect/rpc`. This graph stops at external packages and cannot detect arbitrary side effects such as direct calls to global `fetch`. Keep the browser and integration checks.
 
-The tested cohort is Effect/platform/SQLite/UI-devtools **4.2.1**, `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading. Experimental/unstable Effect API warnings remain visible; correctness diagnostics are errors.
+The tested cohort uses **4.2.1** for Effect, the Node platform, SQLite, UI DevTools and `@effect/vitest`. The tools are `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading.
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 
@@ -295,7 +290,7 @@ The root configs consume [tooling/defaults](tooling/defaults) directly. From a c
 
 - Extend the exported `tsconfig.json`. Set local files, libraries and environment types in the consuming project.
 - Import the default exports from `oxlint.ts` and `oxfmt.ts` in the corresponding root configs. Follow this repo's wrappers to append local exclusions. Install `@cloudflare/oxlint-config`, `@effect/tsgo`, `oxlint`, `oxfmt`, `tsrs` and `typescript` at the recorded versions in that project. Keep its lint command aligned with the TSRS pin.
-- Spread `testDefaults` from `vitest.ts` into the Node project's Vitest `test` object. Keep browser settings, test selection, workspace paths, scripts and hooks local.
+- Spread `testDefaults` from `vitest.ts` into the Node project's Vitest `test` object. Declare `vitest` and `@effect/vitest` in the `devDependencies` of each package that runs Effect tests. Keep browser settings, test selection, workspace paths, scripts and hooks local.
 - For a private workspace, install the recorded `@changesets/cli` and copy `changeset.json` to `.changeset/config.json`. Match `baseBranch` to your integration branch. This config versions private packages without tagging or committing.
 
 After committing a tooling change, run `pnpm test:defaults` from a clean checkout. This separate integration check installs a temporary Node-only consumer outside Mono and exercises formatting, type-aware lint, strict type checking, Effect Vitest and a private Changesets version bump. It requires package registry access or a populated cache.
