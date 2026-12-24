@@ -16,9 +16,10 @@ Recheck permission, expiry and the exact proposal inside the Notes writer. Commi
 
 For unfamiliar Effect APIs, read the consuming workspace's `node_modules/effect/AGENTS.md`, relevant examples and implementation. Check relevant tests in the matching upstream release when missing locally. Cite the version, paths and behavior you verified. Treat package files as read-only and import public exports.
 
-Run `pnpm test:maple` as part of `pnpm check`. For changed behavior, exercise the affected action itself and report the following evidence with disposable data. Missing evidence blocks handoff.
+Run `pnpm test:feedback` as part of `pnpm check`. For changed behavior, exercise the affected action itself and report the following evidence with disposable data. Missing evidence blocks handoff.
 
 - For backend operations, capture OTLP export and separately retrieve a success and expected failure from Maple Local. Verify trace IDs, parent and child spans, statuses and exclusion of sensitive values. Stop the temporary instance.
+- For Effect UI changes, reproduce the interaction in Effect UI DevTools. Report the case or route, actions, Messages, Model changes, Command outcomes and visible result. Keep dispatch disabled and inspect only synthetic data. Confirm browser and storage claims independently.
 
 Unstable and experimental Effect APIs are allowed. Keep both API usage rules disabled in the shared Oxlint defaults. Fix all reported Effect warnings and lint errors.
 

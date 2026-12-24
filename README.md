@@ -193,7 +193,7 @@ recording.
 
 ## Verify the implementation
 
-Install [Maple Local](https://maple.dev/docs/local-mode/) before running the checks or committing. CI verifies the Linux archive for Maple 0.6.4. On macOS or Linux with Homebrew, run `brew install Makisuo/tap/maple`. The application itself can run without a trace store.
+Install [Maple Local](https://maple.dev/docs/local-mode/) before running the checks or committing. CI verifies the Linux archive for Maple 0.6.4. On macOS or Linux with Homebrew, run `brew install Makisuo/tap/maple`. The application itself can run without the inspector or a trace store.
 
 ```sh
 pnpm exec playwright install chromium
@@ -206,9 +206,12 @@ Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/w
 
 The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.
 
-`pnpm check` runs [`pnpm test:maple`](scripts/check-maple.ts). It starts an offline, disposable Maple store. It retrieves a successful rename and a stale rename by trace ID, verifies their SQLite children and rejects test titles in the results. The separate [export test](tests/rpc-cli.test.ts) inspects the raw payloads.
+`pnpm check` includes `pnpm test:feedback`. Run either part alone while editing.
 
-The check stops its own service. Missing tools or evidence fail the check. When changing another action, reproduce that action too and report its trace evidence. Use only disposable data.
+- [`pnpm test:maple`](scripts/check-maple.ts) starts an offline, disposable Maple store. It retrieves a successful rename and a stale rename by trace ID, verifies their SQLite children and rejects test titles in the results. The separate [export test](tests/rpc-cli.test.ts) inspects the raw payloads.
+- [`pnpm test:devtools`](scripts/check-devtools.ts) opens the rename conflict in Chromium and reads the Effect UI DevTools log. It follows the failed reply to the Command and the original submission, then checks the retained draft in the Model and the browser. The check selects a free inspector port using `NOTES_INSPECTOR_PORT`.
+
+Both checks start and stop their own services. Missing tools or evidence fail the check. When changing another action, reproduce that action too and report its trace or inspector evidence. Use only disposable data.
 
 This maintained repository installs Lefthook during `pnpm install` through its approved build and `prepare` script. The [pre-commit hook](lefthook.yml) runs `pnpm check` and stages repairs on already staged paths. Review the staged diff and preserve unrelated edits. Stop and resolve any restoration conflict.
 
