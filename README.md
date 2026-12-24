@@ -202,6 +202,12 @@ pnpm check
 
 Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/workflows/check.yml) runs the same gate on Linux for pull requests and pushes to `main`. It fails if automatic fixes change tracked files. The `main` branch requires a pull request and a passing GitHub Actions `check` job. No bypass is allowed.
 
+### Review unused code
+
+Run `pnpm audit:unused` after changing an entry point or retiring a test. The [audit](scripts/audit-unused.ts) uses the [same resolved imports](scripts/workspace-graph.ts) as the boundary checks. It groups unreachable modules by cycle and reports source files used only by tests, unreferenced named exports and dependencies with no detected use.
+
+Review the reported roots first. Type references keep modules reachable. Namespace imports, lazy imports and re-exports protect all bindings. Check scripts, peers, Workbench discovery and external consumers before acting. Findings are advisory. A clean report cannot establish that a test adds value.
+
 ### Required feedback checks
 
 The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.

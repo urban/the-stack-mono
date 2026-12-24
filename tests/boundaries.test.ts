@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 
 import manifest from "../package.json" with { type: "json" };
 import { externalVersions, readWorkspace } from "../scripts/dependencies.ts";
-import { checkBoundaries, runtimePackages, workspaceSources } from "./boundaries.ts";
+import { workspaceSources } from "../scripts/workspace-graph.ts";
+import { checkBoundaries, runtimePackages } from "./boundaries.ts";
 
 const { projects, catalog } = readWorkspace();
 
