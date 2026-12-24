@@ -1,9 +1,8 @@
-import { layer } from "@effect/vitest";
+import { expect, it, layer } from "@effect/vitest";
 import { Note, RevisionConflict } from "@repo/core/contract";
 import { Effect, Layer, Schema } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Case, Locator, Story, TestHost } from "effect/ui/testing";
-import { expect, test } from "vitest";
 import { AppLayers } from "./handlers.ts";
 import { notesFixtureLayer } from "./notesFixture.ts";
 import { notesCases } from "./NotesApp.cases.ts";
@@ -18,74 +17,77 @@ const first = RequestId.make(1);
 const second = RequestId.make(2);
 const third = RequestId.make(3);
 
-test("Story ignores duplicate submits and late rename outcomes, even on the same revision", () =>
-  Effect.gen(function* () {
-    const story = yield* makeStory;
-    const note = decodeNote({ id: "one", title: "First", revision: 1 });
-    const other = decodeNote({ id: "two", title: "Other", revision: 2 });
-    const current = decodeNote({ ...note, title: "Changed elsewhere", revision: 2 });
-    const identity = { target: note.id, revision: note.revision };
-    story.loaded("notes", [note, other]);
-    story
-      .send(Message.Selected({ note }))
-      .send(Message.ChangedDraft({ title: "My draft" }))
-      .send(Message.Selected({ note: other }))
-      .send(Message.SubmittedRename())
-      .expectExact(Rename.make({ request: first, note: { ...note, title: "My draft" } }));
-    story.keepPending(Rename).send(Message.SubmittedRename()).send(Message.RequestedRefresh());
-    expect(story.pending).toHaveLength(1);
-    story.resolve(
-      Rename,
-      Message.RenameFailed({ ...identity, request: first, error: "RpcClientError" }),
-    );
-    story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
-    story.resolve(Refresh, Message.Refreshed({ request: second, notes: [note, other] }));
-    story
-      .send(Message.SubmittedRename())
-      .expectExact(Rename.make({ request: third, note: { ...note, title: "My draft" } }));
-    const saving = story.model;
-    story
-      .keepPending(Rename)
-      .send(
-        Message.Renamed({
-          ...identity,
-          request: first,
-          note: decodeNote({ ...note, title: "My draft", revision: 2 }),
-        }),
-      )
-      .send(Message.RenameFailed({ ...identity, request: first, error: "TimeoutError" }))
-      .send(Message.Renamed({ ...identity, request: third, target: other.id, note: other }))
-      .send(
+it.effect(
+  "Story ignores duplicate submits and late rename outcomes, even on the same revision",
+  () =>
+    Effect.gen(function* () {
+      const story = yield* makeStory;
+      const note = decodeNote({ id: "one", title: "First", revision: 1 });
+      const other = decodeNote({ id: "two", title: "Other", revision: 2 });
+      const current = decodeNote({ ...note, title: "Changed elsewhere", revision: 2 });
+      const identity = { target: note.id, revision: note.revision };
+      story.loaded("notes", [note, other]);
+      story
+        .send(Message.Selected({ note }))
+        .send(Message.ChangedDraft({ title: "My draft" }))
+        .send(Message.Selected({ note: other }))
+        .send(Message.SubmittedRename())
+        .expectExact(Rename.make({ request: first, note: { ...note, title: "My draft" } }));
+      story.keepPending(Rename).send(Message.SubmittedRename()).send(Message.RequestedRefresh());
+      expect(story.pending).toHaveLength(1);
+      story.resolve(
+        Rename,
+        Message.RenameFailed({ ...identity, request: first, error: "RpcClientError" }),
+      );
+      story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
+      story.resolve(Refresh, Message.Refreshed({ request: second, notes: [note, other] }));
+      story
+        .send(Message.SubmittedRename())
+        .expectExact(Rename.make({ request: third, note: { ...note, title: "My draft" } }));
+      const saving = story.model;
+      story
+        .keepPending(Rename)
+        .send(
+          Message.Renamed({
+            ...identity,
+            request: first,
+            note: decodeNote({ ...note, title: "My draft", revision: 2 }),
+          }),
+        )
+        .send(Message.RenameFailed({ ...identity, request: first, error: "TimeoutError" }))
+        .send(Message.Renamed({ ...identity, request: third, target: other.id, note: other }))
+        .send(
+          Message.RenameFailed({
+            ...identity,
+            revision: current.revision,
+            request: third,
+            error: "RpcClientError",
+          }),
+        );
+      expect(story.model).toEqual(saving);
+      story.resolve(
+        Rename,
         Message.RenameFailed({
           ...identity,
-          revision: current.revision,
           request: third,
-          error: "RpcClientError",
+          error: new RevisionConflict({ current }),
         }),
       );
-    expect(story.model).toEqual(saving);
-    story.resolve(
-      Rename,
-      Message.RenameFailed({
-        ...identity,
-        request: third,
-        error: new RevisionConflict({ current }),
-      }),
-    );
-    expect(story.model.workspace.editor).toEqual({
-      _tag: "Conflict",
-      note: current,
-      baseRevision: note.revision,
-      draft: "My draft",
-    });
-  }).pipe(Effect.scoped, Effect.runPromise));
+      expect(story.model.workspace.editor).toEqual({
+        _tag: "Conflict",
+        note: current,
+        baseRevision: note.revision,
+        draft: "My draft",
+      });
+    }),
+);
 
 const createTitle = HtmlLocator.label("Note title");
 const renameTitle = HtmlLocator.label("Rename title");
 const createButton = HtmlLocator.role("button", { name: "Create note" });
 const saveButton = HtmlLocator.role("button", { name: "Save title" });
 
-test("Scene derives create eligibility from the Model", () =>
+it.effect("Scene derives create eligibility from the Model", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(NotesApp, props);
     scene.loaded("notes", []);
@@ -102,7 +104,8 @@ test("Scene derives create eligibility from the Model", () =>
       }),
     );
     scene.loaded("notes", [decodeNote({ id: "scene", title: "A note", revision: 1 })]);
-  }).pipe(Effect.scoped, Effect.runPromise));
+  }),
+);
 
 layer(TestHost.layer(), { buildPerTest: true, excludeTestServices: true })((it) => {
   it.effect("Play creates a note and renames it without clearing the next create draft", () =>
@@ -158,7 +161,7 @@ layer(TestHost.layer(), { buildPerTest: true, excludeTestServices: true })((it) 
   );
 });
 
-test("an uncertain create blocks replay through failed and stale refreshes", () =>
+it.effect("an uncertain create blocks replay through failed and stale refreshes", () =>
   Effect.gen(function* () {
     const story = yield* makeStory;
     const note = decodeNote({ id: "created", title: "Roadmap", revision: 1 });
@@ -192,59 +195,66 @@ test("an uncertain create blocks replay through failed and stale refreshes", () 
     story.resolve(Refresh, Message.Refreshed({ request: third, notes: [note] }));
     expect(story.pending).toHaveLength(0);
     expect(story.model.workspace._tag).toBe("Ready");
-  }).pipe(Effect.scoped, Effect.runPromise));
+  }),
+);
 
-test.each([
+for (const reply of [
   { title: "New", revision: 2 },
   { title: "Unexpected", revision: 1 },
-])(
-  "a create reply with title $title at revision $revision preserves the drafts for reconciliation",
-  (reply) =>
-    Effect.gen(function* () {
-      const story = yield* makeStory;
-      const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
-      const impossible = decodeNote({ id: "two", ...reply });
-      story.loaded("notes", [selected]);
-      story
-        .send(Message.Selected({ note: selected }))
-        .send(Message.ChangedDraft({ title: "Local edit" }))
-        .send(Message.ChangedCreate({ title: " New " }))
-        .send(Message.SubmittedCreate())
-        .expectExact(Create.make({ request: first, title: " New " }));
-      story.resolve(Create, Message.Created({ request: first, note: impossible }));
-      expect(story.model.workspace._tag).toBe("RefreshRequired");
-      expect(story.model.workspace.createTitle).toBe(" New ");
-      expect(story.model.workspace.editor?.draft).toBe("Local edit");
-      story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
-      story.resolve(Refresh, Message.Refreshed({ request: second, notes: [selected] }));
-      expect(story.model.workspace._tag).toBe("Ready");
-    }).pipe(Effect.scoped, Effect.runPromise),
-);
+]) {
+  it.effect(
+    `a create reply with title ${reply.title} at revision ${reply.revision} preserves the drafts for reconciliation`,
+    () =>
+      Effect.gen(function* () {
+        const story = yield* makeStory;
+        const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
+        const impossible = decodeNote({ id: "two", ...reply });
+        story.loaded("notes", [selected]);
+        story
+          .send(Message.Selected({ note: selected }))
+          .send(Message.ChangedDraft({ title: "Local edit" }))
+          .send(Message.ChangedCreate({ title: " New " }))
+          .send(Message.SubmittedCreate())
+          .expectExact(Create.make({ request: first, title: " New " }));
+        story.resolve(Create, Message.Created({ request: first, note: impossible }));
+        expect(story.model.workspace._tag).toBe("RefreshRequired");
+        expect(story.model.workspace.createTitle).toBe(" New ");
+        expect(story.model.workspace.editor?.draft).toBe("Local edit");
+        story.send(Message.RequestedRefresh()).expectExact(Refresh.make({ request: second }));
+        story.resolve(Refresh, Message.Refreshed({ request: second, notes: [selected] }));
+        expect(story.model.workspace._tag).toBe("Ready");
+      }),
+  );
+}
 
-test.each([
+for (const reply of [
   { id: "two", title: "Local edit" },
   { id: "one", title: "Unexpected" },
-])("a contradictory rename reply for $id with title $title requires a refresh", (reply) =>
-  Effect.gen(function* () {
-    const story = yield* makeStory;
-    const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
-    const contradiction = decodeNote({ ...reply, revision: 2 });
-    story.loaded("notes", [selected]);
-    story
-      .send(Message.Selected({ note: selected }))
-      .send(Message.ChangedDraft({ title: " Local edit " }))
-      .send(Message.SubmittedRename());
-    story.resolve(
-      Rename,
-      Message.Renamed({
-        request: first,
-        target: selected.id,
-        revision: selected.revision,
-        note: contradiction,
+]) {
+  it.effect(
+    `a contradictory rename reply for ${reply.id} with title ${reply.title} requires a refresh`,
+    () =>
+      Effect.gen(function* () {
+        const story = yield* makeStory;
+        const selected = decodeNote({ id: "one", title: "Existing", revision: 1 });
+        const contradiction = decodeNote({ ...reply, revision: 2 });
+        story.loaded("notes", [selected]);
+        story
+          .send(Message.Selected({ note: selected }))
+          .send(Message.ChangedDraft({ title: " Local edit " }))
+          .send(Message.SubmittedRename());
+        story.resolve(
+          Rename,
+          Message.Renamed({
+            request: first,
+            target: selected.id,
+            revision: selected.revision,
+            note: contradiction,
+          }),
+        );
+        expect(story.model.workspace._tag).toBe("RefreshRequired");
+        expect(story.model.workspace.editor?.note).toEqual(selected);
+        expect(story.model.workspace.editor?.draft).toBe(" Local edit ");
       }),
-    );
-    expect(story.model.workspace._tag).toBe("RefreshRequired");
-    expect(story.model.workspace.editor?.note).toEqual(selected);
-    expect(story.model.workspace.editor?.draft).toBe(" Local edit ");
-  }).pipe(Effect.scoped, Effect.runPromise),
-);
+  );
+}

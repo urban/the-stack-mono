@@ -1,4 +1,4 @@
-import { Effect, Layer, ManagedRuntime, Predicate, Schema } from "effect";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import type { Cause } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, it, test } from "@effect/vitest";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type {
   InvalidTitle,
@@ -76,171 +76,181 @@ const title = "private\n" + "x".repeat(110) + "😀";
 const lostTitle = "RPC\n" + "y".repeat(114) + "😀";
 const decodeNote = Schema.decodeUnknownSync(Schema.fromJsonString(Note));
 
-test("RPC and CLI use the same operations and persisted data", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-hosts-"));
-  const filename = join(directory, "notes.sqlite");
-  const port = await freePort();
-  const collector = await collectTraces();
-  const env = {
-    NOTES_DB: filename,
-    NOTES_PORT: String(port),
-    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: collector.url,
-  };
-  const server = ManagedRuntime.make(serverLayer(env));
+it.live("RPC and CLI use the same operations and persisted data", () =>
+  Effect.gen(function* () {
+    const port = yield* Effect.promise(() => freePort());
+    const collector = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const directory = mkdtempSync(join(tmpdir(), "stack-hosts-"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => rmSync(directory, { recursive: true, force: true })),
+        );
+        const filename = join(directory, "notes.sqlite");
+        const collector = yield* Effect.acquireRelease(
+          Effect.promise(() => collectTraces()),
+          (sink) => Effect.promise(() => sink.close()),
+        );
+        const env = {
+          NOTES_DB: filename,
+          NOTES_PORT: String(port),
+          OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: collector.url,
+        };
+        yield* Layer.build(serverLayer(env));
 
-  const clientLayer = RpcClient.layerProtocolHttp({ url: `http://127.0.0.1:${port}/rpc` }).pipe(
-    Layer.provide(RpcSerialization.layerNdjson),
-    Layer.provide(FetchHttpClient.layer),
-  );
+        const clientLayer = RpcClient.layerProtocolHttp({
+          url: `http://127.0.0.1:${port}/rpc`,
+        }).pipe(Layer.provide(RpcSerialization.layerNdjson), Layer.provide(FetchHttpClient.layer));
 
-  try {
-    await server.runPromise(Effect.void);
+        const ready = yield* Effect.promise(async () =>
+          (await fetch(`http://127.0.0.1:${port}/health`)).text(),
+        );
+        expect(ready).toBe("ready");
+        const oversized = yield* Effect.promise(() =>
+          fetch(`http://127.0.0.1:${port}/rpc`, {
+            method: "POST",
+            body: "😀".repeat(16_385),
+          }),
+        );
+        expect(oversized.status).toBe(413);
+        const locker = yield* Effect.acquireDisposable(
+          Effect.sync(() => new DatabaseSync(filename)),
+        );
+        // Reuse the HTTP protocol, but give each session a fresh, scoped RPC client.
+        const transport = Effect.provideContext(yield* Layer.build(clientLayer));
+        const connect = RpcClient.make(NotesRpc);
+        yield* Effect.gen(function* () {
+          const client = yield* connect;
 
-    expect(await (await fetch(`http://127.0.0.1:${port}/health`)).text()).toBe("ready");
-    const oversized = await fetch(`http://127.0.0.1:${port}/rpc`, {
-      method: "POST",
-      body: "😀".repeat(16_385),
-    });
-    expect(oversized.status).toBe(413);
-    using locker = new DatabaseSync(filename);
-    // Reuse the HTTP protocol, but give each session a fresh, scoped RPC client.
-    await using transport = ManagedRuntime.make(clientLayer);
-    const connect = RpcClient.make(NotesRpc);
-    await Effect.gen(function* () {
-      const client = yield* connect;
+          const invalid = yield* Effect.flip(client.CreateNote({ title: "   " }));
+          expect(invalid._tag).toBe("InvalidTitle");
+          const missing = yield* Effect.flip(
+            client.RenameNote({
+              id: NoteId.make("missing"),
+              revision: NoteRevision.make(1),
+              title: "Draft",
+            }),
+          );
+          expect(missing).toMatchObject({ _tag: "NoteNotFound", id: "missing" });
 
-      const invalid = yield* Effect.flip(client.CreateNote({ title: "   " }));
-      expect(invalid._tag).toBe("InvalidTitle");
-      const missing = yield* Effect.flip(
-        client.RenameNote({
-          id: NoteId.make("missing"),
-          revision: NoteRevision.make(1),
-          title: "Draft",
-        }),
-      );
-      expect(missing).toMatchObject({ _tag: "NoteNotFound", id: "missing" });
+          expect((yield* Effect.flip(client.CreateNote({ title: title + "x" })))._tag).toBe(
+            "InvalidTitle",
+          );
+          const created = yield* client.CreateNote({ title: " A " });
+          expect(created.title).toBe("A");
 
-      expect((yield* Effect.flip(client.CreateNote({ title: title + "x" })))._tag).toBe(
-        "InvalidTitle",
-      );
-      const created = yield* client.CreateNote({ title: " A " });
-      expect(created.title).toBe("A");
+          locker.exec("BEGIN IMMEDIATE");
+          const busy = yield* Effect.flip(client.CreateNote({ title: "PrivateLockedDraft" }));
+          expect(busy).toMatchObject({
+            _tag: "StorageFailure",
+            message: "The local database operation failed.",
+          });
+          locker.exec("ROLLBACK");
 
-      locker.exec("BEGIN IMMEDIATE");
-      const busy = yield* Effect.flip(client.CreateNote({ title: "PrivateLockedDraft" }));
-      expect(busy).toMatchObject({
-        _tag: "StorageFailure",
-        message: "The local database operation failed.",
-      });
-      locker.exec("ROLLBACK");
+          const rejected = yield* Effect.promise(() => runHost("cli", env, "create", "   "));
+          expect(rejected).toMatchObject({ status: 1, stdout: "" });
+          expect(rejected.stderr).toContain("InvalidTitle");
+          const renamed = yield* Effect.promise(() =>
+            runHost("cli", env, "rename", created.id, "1", " " + title + " "),
+          );
+          expect(renamed.status).toBe(0);
+          expect(decodeNote(renamed.stdout)).toEqual({ id: created.id, title, revision: 2 });
+          const notes = yield* client.ListNotes();
+          expect(notes).toEqual([{ id: created.id, title, revision: 2 }]);
+          const stale = yield* Effect.flip(
+            client.RenameNote({
+              id: created.id,
+              revision: created.revision,
+              title: "Stale browser draft",
+            }),
+          );
+          expect(stale).toMatchObject({ _tag: "RevisionConflict", current: notes[0] });
+        }).pipe(Effect.scoped, transport);
 
-      const rejected = yield* Effect.promise(() => runHost("cli", env, "create", "   "));
-      expect(rejected).toMatchObject({ status: 1, stdout: "" });
-      expect(rejected.stderr).toContain("InvalidTitle");
-      const renamed = yield* Effect.promise(() =>
-        runHost("cli", env, "rename", created.id, "1", " " + title + " "),
-      );
-      expect(renamed.status).toBe(0);
-      expect(decodeNote(renamed.stdout)).toEqual({ id: created.id, title, revision: 2 });
-      const notes = yield* client.ListNotes();
-      expect(notes).toEqual([{ id: created.id, title, revision: 2 }]);
-      const stale = yield* Effect.flip(
-        client.RenameNote({
-          id: created.id,
-          revision: created.revision,
-          title: "Stale browser draft",
-        }),
-      );
-      expect(stale).toMatchObject({ _tag: "RevisionConflict", current: notes[0] });
-    }).pipe(Effect.scoped, transport.runPromise);
-
-    // Lose the reply only after the actual server has committed and returned the result.
-    let sends = 0;
-    const loseReply: typeof fetch = async (input, init) => {
-      sends++;
-      const response = await fetch(input, init);
-      await response.text();
-      throw new TypeError("Lost acknowledgment");
-    };
-    const lost = await Effect.gen(function* () {
-      const client = yield* connect;
-      return yield* Effect.flip(client.CreateNote({ title: lostTitle }));
-    }).pipe(
-      Effect.provideService(FetchHttpClient.Fetch, loseReply),
-      Effect.scoped,
-      Effect.timeout("3 seconds"),
-      transport.runPromise,
+        // Lose the reply only after the actual server has committed and returned the result.
+        let sends = 0;
+        const loseReply: typeof fetch = async (input, init) => {
+          sends++;
+          const response = await fetch(input, init);
+          await response.text();
+          throw new TypeError("Lost acknowledgment");
+        };
+        const lost = yield* Effect.gen(function* () {
+          const client = yield* connect;
+          return yield* Effect.flip(client.CreateNote({ title: lostTitle }));
+        }).pipe(
+          Effect.provideService(FetchHttpClient.Fetch, loseReply),
+          Effect.scoped,
+          Effect.timeout("3 seconds"),
+          transport,
+        );
+        expect(lost._tag).toBe("RpcClientError");
+        expect(sends).toBe(1);
+        const reconciled = yield* Effect.gen(function* () {
+          const client = yield* connect;
+          return yield* client.ListNotes();
+        }).pipe(Effect.scoped, transport);
+        expect(reconciled.map((item) => item.title)).toEqual([title, lostTitle]);
+        return collector;
+      }),
     );
-    expect(lost._tag).toBe("RpcClientError");
-    expect(sends).toBe(1);
-    const reconciled = await Effect.gen(function* () {
-      const client = yield* connect;
-      return yield* client.ListNotes();
-    }).pipe(Effect.scoped, transport.runPromise);
-    expect(reconciled.map((item) => item.title)).toEqual([title, lostTitle]);
-  } finally {
-    await server.dispose();
-    await collector.close();
-    rmSync(directory, { recursive: true, force: true });
-  }
+    expect(yield* Effect.promise(() => freePort(port))).toBe(port);
+    expect(collector.errors).toEqual([]);
+    expect(collector.raw.join("")).not.toMatch(
+      /x{100}|y{100}|Stale browser draft|PrivateLockedDraft/,
+    );
+    const resources = collector.batches.flatMap((batch) => batch.resourceSpans);
 
-  expect(await freePort(port)).toBe(port);
-  expect(collector.errors).toEqual([]);
-  expect(collector.raw.join("")).not.toMatch(
-    /x{100}|y{100}|Stale browser draft|PrivateLockedDraft/,
-  );
-  const resources = collector.batches.flatMap((batch) => batch.resourceSpans);
+    const spansFor = (serviceName: string, version: string) =>
+      resources
+        .filter(({ resource }) => {
+          const attributes = Object.fromEntries(
+            resource.attributes.map(({ key, value }) => [key, value.stringValue]),
+          );
+          return (
+            attributes["service.name"] === serviceName && attributes["service.version"] === version
+          );
+        })
+        .flatMap((resource) => resource.scopeSpans.flatMap((scope) => scope.spans));
 
-  const spansFor = (serviceName: string, version: string) =>
-    resources
-      .filter(({ resource }) => {
-        const attributes = Object.fromEntries(
-          resource.attributes.map(({ key, value }) => [key, value.stringValue]),
-        );
-        return (
-          attributes["service.name"] === serviceName && attributes["service.version"] === version
-        );
-      })
-      .flatMap((resource) => resource.scopeSpans.flatMap((scope) => scope.spans));
-
-  const spans = spansFor("stack-server", backend.version);
-  const cliSpans = spansFor("stack-cli", cli.version);
-  expect(cliSpans.some((span) => span.name === "notes.rename" && span.status.code === 0)).toBe(
-    true,
-  );
-  expect(cliSpans.some((span) => span.name === "notes.create" && span.status.code === 2)).toBe(
-    true,
-  );
-  const renameFailures = spans
-    .filter((span) => span.name === "notes.rename" && span.status.code === 2)
-    .flatMap((span) => span.events)
-    .filter((event) => event.name === "exception")
-    .flatMap((event) => event.attributes);
-  expect(renameFailures).toContainEqual({
-    key: "exception.type",
-    value: { stringValue: "RevisionConflict" },
-  });
-  const failure = spans.find(
-    (span) => span.name === "sqlite.notes.create" && span.status.code === 2,
-  );
-  expect(failure?.attributes).toContainEqual({
-    key: "storage.reason",
-    value: { stringValue: "LockTimeoutError" },
-  });
-  const databaseSpan = spans.find(
-    (span) => span.name === "sqlite.notes.create" && span.status.code === 0,
-  );
-  expect(databaseSpan).toBeDefined();
-  expect(
-    spans.some(
-      (span) =>
-        span.name === "notes.create" &&
-        span.status.code === 0 &&
-        span.traceId === databaseSpan?.traceId &&
-        span.spanId === databaseSpan.parentSpanId,
-    ),
-  ).toBe(true);
-});
+    const spans = spansFor("stack-server", backend.version);
+    const cliSpans = spansFor("stack-cli", cli.version);
+    expect(cliSpans.some((span) => span.name === "notes.rename" && span.status.code === 0)).toBe(
+      true,
+    );
+    expect(cliSpans.some((span) => span.name === "notes.create" && span.status.code === 2)).toBe(
+      true,
+    );
+    const renameFailures = spans
+      .filter((span) => span.name === "notes.rename" && span.status.code === 2)
+      .flatMap((span) => span.events)
+      .filter((event) => event.name === "exception")
+      .flatMap((event) => event.attributes);
+    expect(renameFailures).toContainEqual({
+      key: "exception.type",
+      value: { stringValue: "RevisionConflict" },
+    });
+    const failure = spans.find(
+      (span) => span.name === "sqlite.notes.create" && span.status.code === 2,
+    );
+    expect(failure?.attributes).toContainEqual({
+      key: "storage.reason",
+      value: { stringValue: "LockTimeoutError" },
+    });
+    const databaseSpan = spans.find(
+      (span) => span.name === "sqlite.notes.create" && span.status.code === 0,
+    );
+    expect(databaseSpan).toBeDefined();
+    expect(
+      spans.some(
+        (span) =>
+          span.name === "notes.create" &&
+          span.status.code === 0 &&
+          span.traceId === databaseSpan?.traceId &&
+          span.spanId === databaseSpan.parentSpanId,
+      ),
+    ).toBe(true);
+  }),
+);
 
 test("competing CLI processes migrate once and commit a single winner for one revision", async () => {
   const directory = mkdtempSync(join(tmpdir(), "stack-processes-"));

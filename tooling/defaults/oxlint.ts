@@ -34,6 +34,8 @@ export default defineConfig({
     "effecttsgo/missing-effect-context": "error",
     "effecttsgo/missing-effect-error": "error",
     "effecttsgo/missing-layer-context": "error",
+    "effecttsgo/unstable-api-usage": "off",
+    "effecttsgo/experimental-api-usage": "off",
     "effecttsgo/effect-try-without-catch": "warn",
     "effecttsgo/global-json-in-effect": "warn",
     "effecttsgo/leaking-requirements": "warn",
@@ -43,7 +45,7 @@ export default defineConfig({
     "vitest/expect-expect": [
       "error",
       {
-        additionalTestBlockFunctions: ["it.effect"],
+        additionalTestBlockFunctions: ["it.effect", "it.live"],
         assertFunctionNames: [
           "expect",
           "expectTypeOf",
@@ -54,6 +56,9 @@ export default defineConfig({
         ],
       },
     ],
-    "vitest/no-standalone-expect": ["error", { additionalTestBlockFunctions: ["it.effect"] }],
+    "vitest/no-standalone-expect": [
+      "error",
+      { additionalTestBlockFunctions: ["it.effect", "it.live"] },
+    ],
   },
 });
