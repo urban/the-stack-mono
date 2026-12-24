@@ -193,6 +193,8 @@ recording.
 
 ## Verify the implementation
 
+Install [Maple Local](https://maple.dev/docs/local-mode/) before running the checks or committing. CI verifies the Linux archive for Maple 0.6.4. On macOS or Linux with Homebrew, run `brew install Makisuo/tap/maple`. The application itself can run without a trace store.
+
 ```sh
 pnpm exec playwright install chromium
 pnpm check
@@ -203,6 +205,10 @@ Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/w
 ### Required feedback checks
 
 The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.
+
+`pnpm check` runs [`pnpm test:maple`](scripts/check-maple.ts). It starts an offline, disposable Maple store. It retrieves a successful rename and a stale rename by trace ID, verifies their SQLite children and rejects test titles in the results. The separate [export test](tests/rpc-cli.test.ts) inspects the raw payloads.
+
+The check stops its own service. Missing tools or evidence fail the check. When changing another action, reproduce that action too and report its trace evidence. Use only disposable data.
 
 This maintained repository installs Lefthook during `pnpm install` through its approved build and `prepare` script. The [pre-commit hook](lefthook.yml) runs `pnpm check` and stages repairs on already staged paths. Review the staged diff and preserve unrelated edits. Stop and resolve any restoration conflict.
 
@@ -248,7 +254,7 @@ Hosts use Effect's native OTLP/HTTP JSON exporter. The default endpoint is **htt
 
 Use a full HTTP or HTTPS URL without credentials or a fragment. Storage spans expose bounded reason tags such as `LockTimeoutError` in `storage.reason`. The adapter keeps raw driver messages and row values out of the spans. [Loopback tests](tests/rpc-cli.test.ts) check the complete OTLP bodies for sample titles and verify success, error status and parentage. These tests cover export. To check retrieval, use [Maple Local](https://maple.dev/docs/local-mode/) with disposable data.
 
-Install Maple once with `brew install Makisuo/tap/maple`. In one terminal start an offline in-memory instance on an unused loopback port.
+For manual inspection, start an offline in-memory instance on an unused loopback port.
 
 ```sh
 MAPLE_TELEMETRY=off maple start --offline --in-memory --host 127.0.0.1 --port 14318

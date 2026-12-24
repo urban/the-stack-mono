@@ -17,8 +17,9 @@
     "lint:warnings": "node --experimental-strip-types scripts/check-effect-warnings.ts",
     "lint": "pnpm lint:types --fix . && pnpm format && pnpm lint:warnings",
     "test:lint": "sh scripts/test-lint.sh",
+    "test:maple": "node scripts/check-maple.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "pnpm test:lint && pnpm build && vitest run",
+    "test": "pnpm test:lint && pnpm build && vitest run && pnpm test:maple",
     "check": "pnpm format && pnpm lint && pnpm typecheck && pnpm test",
     "prepare": "lefthook install"
   },

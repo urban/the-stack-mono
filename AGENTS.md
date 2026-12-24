@@ -16,6 +16,10 @@ Recheck permission, expiry and the exact proposal inside the Notes writer. Commi
 
 For unfamiliar Effect APIs, read the consuming workspace's `node_modules/effect/AGENTS.md`, relevant examples and implementation. Check relevant tests in the matching upstream release when missing locally. Cite the version, paths and behavior you verified. Treat package files as read-only and import public exports.
 
+Run `pnpm test:maple` as part of `pnpm check`. For changed behavior, exercise the affected action itself and report the following evidence with disposable data. Missing evidence blocks handoff.
+
+- For backend operations, capture OTLP export and separately retrieve a success and expected failure from Maple Local. Verify trace IDs, parent and child spans, statuses and exclusion of sensitive values. Stop the temporary instance.
+
 Unstable and experimental Effect APIs are allowed. Keep both API usage rules disabled in the shared Oxlint defaults. Fix all reported Effect warnings and lint errors.
 
 Use `it.effect` from `@effect/vitest` for tests that run Effect programs. Use `it.live` when the test depends on real time. Let the runner close each test scope and use narrower scopes for resources that must close before the next assertion.
