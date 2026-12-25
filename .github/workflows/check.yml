@@ -22,6 +22,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      - name: Install Maple Local for trace retrieval
+        run: |
+          bundle=maple-v0.6.4-x86_64-unknown-linux-gnu
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/MapleTechLabs/maple/releases/download/v0.6.4/$bundle.tar.gz" -o maple.tar.gz
+          echo 'a5ca119aa956b57f5427706f82a6cb6f58214443265d4983ae87304c5fc93aaf  maple.tar.gz' | sha256sum -c -
+          tar -xzf maple.tar.gz "$bundle/maple" "$bundle/libchdb.so"
+          echo "$RUNNER_TEMP/$bundle" >> "$GITHUB_PATH"
       - run: pnpm check
+      - name: Report unused code candidates for review
+        run: pnpm audit:unused
       - name: Check for automatic edits
         run: git diff --exit-code HEAD

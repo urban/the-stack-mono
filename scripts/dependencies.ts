@@ -6,6 +6,8 @@ import { parse } from "yaml";
 const Pins = Schema.Record(Schema.String, Schema.String);
 const Workspace = Schema.Struct({
   name: Schema.String,
+  exports: Schema.optional(Pins),
+  scripts: Schema.optional(Pins),
   dependencies: Schema.optional(Pins),
   devDependencies: Schema.optional(Pins),
 });
