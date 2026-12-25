@@ -25,6 +25,10 @@ Unstable and experimental Effect APIs are allowed. Keep both API usage rules dis
 
 Use `it.effect` from `@effect/vitest` for tests that run Effect programs. Use `it.live` when the test depends on real time. Let the runner close each test scope and use narrower scopes for resources that must close before the next assertion.
 
+Apply [the test retirement rubric](https://the-stack.urbanfaubion.com/docs/concepts/automated-checks.md#when-can-a-test-be-retired) when changing a guarantee. Name the caller-visible fault and what still catches it after all cuts. Challenge uncertain replacements in isolation. Preserve distinct provider and browser evidence.
+
+After removing a caller, run `pnpm audit:unused`. Follow the findings through helpers, fixtures, exports and dependencies. Confirm discovery, peers and external callers before deleting anything.
+
 Use Effect-native services, Schema, RPC, CLI, UI, and SQL. Domain rules and capability contracts belong to core; SQLite implements those contracts. Browser-safe exports must never import database or host code. Hosts own provider selection, migration readiness, and resource scopes.
 
 Use explicit workspace exports and local runtime dependencies. Keep [web declarations](apps/web/src/interaction.ts) and [client requirements](apps/web/src/client.ts) independent of handlers and HTTP. Keep tests, fixtures and Workbench cases in web isolated from the live transport. Root integration tests exercise real providers on disposable data. When changing an import boundary, check an accepted path and a forbidden path through [the dependency graph](tests/boundaries.test.ts).
