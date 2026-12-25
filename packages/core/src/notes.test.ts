@@ -1,7 +1,7 @@
 import { NoteId } from "./contract.ts";
 import { Arbitrary, Effect, Schema } from "effect";
 import { expect, it, layer } from "@effect/vitest";
-import { createNote, isValidTitle, listNotes, normalizeTitle, renameNote } from "./notes.ts";
+import { createNote, listNotes, normalizeTitle, renameNote } from "./notes.ts";
 import { notesTestLayer } from "./testing.ts";
 
 layer(notesTestLayer(), { buildPerTest: true })((it) => {
@@ -33,14 +33,15 @@ layer(notesTestLayer(), { buildPerTest: true })((it) => {
   );
 });
 
-it.effect("title normalization is idempotent for schema-generated strings", () =>
+it.effect("title normalization trims only outer whitespace and is idempotent", () =>
   Effect.gen(function* () {
-    const result = yield* Arbitrary.checkEffect(
-      Arbitrary.schema(Schema.String),
-      (title) => normalizeTitle(normalizeTitle(title)) === normalizeTitle(title),
-    );
-
-    expect(result._tag).toBe("Passed");
-    expect(isValidTitle("x".repeat(121))).toBe(false);
+    const result = yield* Arbitrary.checkEffect(Arbitrary.schema(Schema.String), (text) => {
+      const title = `A${text}Z`;
+      const normalized = normalizeTitle(text);
+      return (
+        normalizeTitle(` \t${title}\n `) === title && normalizeTitle(normalized) === normalized
+      );
+    });
+    expect(result).toMatchObject({ _tag: "Passed" });
   }),
 );

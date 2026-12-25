@@ -22,6 +22,7 @@ import { HtmlLocator } from "effect/ui/html/testing";
 export const input: unknown = JSON.parse("1");
 it.effect("creates a locator", () =>
   Effect.sync(() => expect(HtmlLocator.role("button")).toBeDefined()));
+it.live("checks a result", () => Effect.sync(() => expect(1 + 1).toBe(2)));
 TS
 pnpm --silent lint:types "$probe"
 
@@ -44,6 +45,11 @@ import { Effect } from "effect";
 import { expect, it } from "vitest";
 export const input: string = JSON.parse("1");
 it("drops an Effect", () => Effect.sync(() => expect(1).toBe(1)));
+TS
+cat > "$probe/tests/empty.test.ts" <<'TS'
+import { Effect } from "effect";
+import { it } from "@effect/vitest";
+it.effect("never checks its result", () => Effect.succeed(42));
 TS
 
 if pnpm --silent lint:types --format=json "$probe" > "$probe/result.json"; then
@@ -74,6 +80,7 @@ for (const rule of [
 }
 expectRule("tests/invalid.test.ts", "typescript(no-unsafe-assignment)");
 expectRule("tests/invalid.test.ts", "effecttsgo(floating-effect-in-vitest)");
+expectRule("tests/empty.test.ts", "vitest(expect-expect)");
 for (const rule of ["unstable-api-usage", "experimental-api-usage"]) {
   assert.ok(!diagnostics.some(d => d.code === `effecttsgo(${rule})`), `Unexpected ${rule}`);
 }
