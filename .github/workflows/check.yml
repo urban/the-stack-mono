@@ -31,5 +31,7 @@ jobs:
           tar -xzf maple.tar.gz "$bundle/maple" "$bundle/libchdb.so"
           echo "$RUNNER_TEMP/$bundle" >> "$GITHUB_PATH"
       - run: pnpm check
+      - name: Report unused code candidates for review
+        run: pnpm audit:unused
       - name: Check for automatic edits
         run: git diff --exit-code HEAD
