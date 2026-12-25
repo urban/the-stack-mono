@@ -2,7 +2,7 @@
 
 Build an Effect and TypeScript application from a working monorepo. The included Notes app shows how a browser and a CLI can share validation, storage, and conflict handling. Follow a rename from the editor to SQLite, then replace Notes with your own feature.
 
-You can use this repository on its own. For the reasoning behind the tools and architecture, read [The Stack](https://the-stack.urbanfaubion.com) alongside the code.
+You can use this repository on its own. For the reasoning behind the tools and architecture, read [The Stack](https://the-stack.urbanfaubion.com). Its [Notes case study](https://the-stack.urbanfaubion.com/docs/concepts/local-first-application) walks through a competing edit. This repository implements one version of that design.
 
 ## Quick start
 
@@ -208,6 +208,8 @@ Run `pnpm audit:unused` after changing an entry point or retiring a test. The [a
 
 Review the reported roots first. Type references keep modules reachable. Namespace imports, lazy imports and re-exports protect all bindings. Check scripts, peers, Workbench discovery and external consumers before acting. Findings are advisory. A clean report cannot establish that a test adds value.
 
+To [challenge a check](https://the-stack.urbanfaubion.com/docs/references/technologies/vitest#challenge-a-check), run `pnpm exec vitest run --project node packages/core/src/notes.test.ts` in a disposable copy. The [title property](packages/core/src/notes.test.ts) wraps generated text between `A` and `Z` before adding outer whitespace. Returning the original input or an empty string preserves idempotence but fails the exact title comparison.
+
 ### Required feedback checks
 
 The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.
@@ -303,16 +305,13 @@ The tested cohort uses **4.2.2** for Effect, the Node platform, SQLite, UI DevTo
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 
-### Reuse the tooling defaults
+### Adopt The Stack’s tooling defaults
 
-The root configs consume [tooling/defaults](tooling/defaults) directly. From a clean Git checkout run `pnpm export:defaults ../stack-defaults` with a **new** destination. This produces a portable directory with the MIT license and `versions.json` recording the exact Git revision, Node, pnpm and external pins across all workspace manifests. Runtime packages appear in `dependencies` even when also used in development. Development-only packages appear in `devDependencies`. This manifest is a compatibility reference. Install only the tools and providers your project uses and commit your own lockfile. Refresh by exporting a new directory, reviewing the diff and replacing the snapshot together.
+[The Stack’s setup skill](https://github.com/urban/the-stack/tree/main/skills/stack-setup) owns the shared files. Mono uses a reviewed copy in [tooling/defaults](tooling/defaults). Its build and checks run from this checkout alone.
 
-- Extend the exported `tsconfig.json`. Set local files, libraries and environment types in the consuming project.
-- Import the default exports from `oxlint.ts` and `oxfmt.ts` in the corresponding root configs. Follow this repo's wrappers to append local exclusions. Install `@cloudflare/oxlint-config`, `@effect/tsgo`, `oxlint`, `oxfmt`, `tsrs` and `typescript` at the recorded versions in that project. Keep its lint command aligned with the TSRS pin.
-- Spread `testDefaults` from `vitest.ts` into the Node project's Vitest `test` object. Declare `vitest` and `@effect/vitest` in the `devDependencies` of each package that runs Effect tests. Keep browser settings, test selection, workspace paths, scripts and hooks local.
-- For a private workspace, install the recorded `@changesets/cli` and copy `changeset.json` to `.changeset/config.json`. Match `baseBranch` to your integration branch. This config versions private packages without tagging or committing.
+To review an update, select a trusted revision of the complete skill and run `pnpm test:defaults /absolute/path/to/stack-setup`. The comparison reads files without running the supplied skill. A difference shows what needs review. To adopt the revision, copy the license, version reference, TypeScript, formatter, lint and Vitest defaults together, removing the final `.txt` from TypeScript filenames. Rerun the comparison and `pnpm check`.
 
-After committing a tooling change, run `pnpm test:defaults` from a clean checkout. This separate integration check installs a temporary Node-only consumer outside Mono and exercises formatting, type-aware lint, strict type checking, Effect Vitest and a private Changesets version bump. It requires package registry access or a populated cache.
+Keep workspace paths, scripts, browser settings and hooks local. Review the catalog and lockfile separately from the version reference. Mono deliberately versions private packages for release notes. Keep that policy in [our Changesets config](.changeset/config.json). With or without a skill path, `pnpm test:defaults` checks a private version bump in a disposable workspace.
 
 ## Package versioning
 
