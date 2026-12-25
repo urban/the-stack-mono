@@ -1,8 +1,13 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 
 import manifest from "../package.json" with { type: "json" };
 import { externalVersions, readWorkspace } from "../scripts/dependencies.ts";
-import { checkBoundaries, runtimePackages, workspaceSources } from "./boundaries.ts";
+import { workspaceSources } from "../scripts/workspace-graph.ts";
+import { checkBoundaries, runtimePackages } from "./boundaries.ts";
 
 const { projects, catalog } = readWorkspace();
 
@@ -14,6 +19,30 @@ test("all external dependencies resolve to exact pins, including workspace-only 
   );
   expect(manifest.scripts.lint).toContain("pnpm lint:types --fix .");
   expect(manifest.scripts["lint:types"]).toContain("--tsrs-lint=" + catalog.tsrs + " ");
+});
+
+test("each Effect consumer can inspect the pinned source and its agent examples", () => {
+  const decode = Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+  );
+  for (const project of projects) {
+    if (!project.dependencies?.effect && !project.devDependencies?.effect) {
+      continue;
+    }
+    const from = createRequire(resolve(project.directory, "package.json"));
+    const root = dirname(from.resolve("effect/package.json"));
+    const guide = readFileSync(join(root, "AGENTS.md"), "utf8");
+    const examples = Array.from(
+      guide.matchAll(/\]\((\.\/ai-docs\/[\w/.-]+\.(?:ts|md))\)/g),
+      ([, path]) => path,
+    );
+    expect(examples.some((path) => path.endsWith("LLMS.md"))).toBe(true);
+    for (const path of examples) {
+      expect(readFileSync(join(root, path), "utf8").trim()).not.toBe("");
+    }
+    expect(readFileSync(join(root, "src/Effect.ts"), "utf8")).toContain("export ");
+    expect(decode(readFileSync(join(root, "package.json"), "utf8")).version).toBe(catalog.effect);
+  }
 });
 
 const pkg = (effect: string) => ({ name: "consumer", dependencies: { effect } });

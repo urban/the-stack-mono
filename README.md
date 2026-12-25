@@ -193,12 +193,31 @@ recording.
 
 ## Verify the implementation
 
+Install [Maple Local](https://maple.dev/docs/local-mode/) before running the checks or committing. CI verifies the Linux archive for Maple 0.6.4. On macOS or Linux with Homebrew, run `brew install Makisuo/tap/maple`. The application itself can run without the inspector or a trace store.
+
 ```sh
 pnpm exec playwright install chromium
 pnpm check
 ```
 
 Use a POSIX shell for the commands here. The [GitHub Actions workflow](.github/workflows/check.yml) runs the same gate on Linux for pull requests and pushes to `main`. It fails if automatic fixes change tracked files. The `main` branch requires a pull request and a passing GitHub Actions `check` job. No bypass is allowed.
+
+### Review unused code
+
+Run `pnpm audit:unused` after changing an entry point or retiring a test. The [audit](scripts/audit-unused.ts) uses the [same resolved imports](scripts/workspace-graph.ts) as the boundary checks. It groups unreachable modules by cycle and reports source files used only by tests, unreferenced named exports and dependencies with no detected use.
+
+Review the reported roots first. Type references keep modules reachable. Namespace imports, lazy imports and re-exports protect all bindings. Check scripts, peers, Workbench discovery and external consumers before acting. Findings are advisory. A clean report cannot establish that a test adds value.
+
+### Required feedback checks
+
+The [workspace tests](tests/boundaries.test.ts) resolve Effect from each consumer and check its version, source and linked agent examples. When using an unfamiliar API, report the specific implementation and tests you consulted.
+
+`pnpm check` includes `pnpm test:feedback`. Run either part alone while editing.
+
+- [`pnpm test:maple`](scripts/check-maple.ts) starts an offline, disposable Maple store. It retrieves a successful rename and a stale rename by trace ID, verifies their SQLite children and rejects test titles in the results. The separate [export test](tests/rpc-cli.test.ts) inspects the raw payloads.
+- [`pnpm test:devtools`](scripts/check-devtools.ts) opens the rename conflict in Chromium and reads the Effect UI DevTools log. It follows the failed reply to the Command and the original submission, then checks the retained draft in the Model and the browser. The check selects a free inspector port using `NOTES_INSPECTOR_PORT`.
+
+Both checks start and stop their own services. Missing tools or evidence fail the check. When changing another action, reproduce that action too and report its trace or inspector evidence. Use only disposable data.
 
 This maintained repository installs Lefthook during `pnpm install` through its approved build and `prepare` script. The [pre-commit hook](lefthook.yml) runs `pnpm check` and stages repairs on already staged paths. Review the staged diff and preserve unrelated edits. Stop and resolve any restoration conflict.
 
@@ -244,7 +263,7 @@ Hosts use Effect's native OTLP/HTTP JSON exporter. The default endpoint is **htt
 
 Use a full HTTP or HTTPS URL without credentials or a fragment. Storage spans expose bounded reason tags such as `LockTimeoutError` in `storage.reason`. The adapter keeps raw driver messages and row values out of the spans. [Loopback tests](tests/rpc-cli.test.ts) check the complete OTLP bodies for sample titles and verify success, error status and parentage. These tests cover export. To check retrieval, use [Maple Local](https://maple.dev/docs/local-mode/) with disposable data.
 
-Install Maple once with `brew install Makisuo/tap/maple`. In one terminal start an offline in-memory instance on an unused loopback port.
+For manual inspection, start an offline in-memory instance on an unused loopback port.
 
 ```sh
 MAPLE_TELEMETRY=off maple start --offline --in-memory --host 127.0.0.1 --port 14318
@@ -280,7 +299,7 @@ The root owns workspace commands and integration tests, so its tools and test im
 
 Web cases, tests and fixtures cannot reach [the live HTTP adapter](apps/web/src/http.ts) or import Node built-ins or the Node platform package. Root integration tests can exercise the real transport. The shared RPC declarations can import only the `Rpc` and `RpcGroup` runtime bindings from `effect/rpc`. This graph stops at external packages and cannot detect arbitrary side effects such as direct calls to global `fetch`. Keep the browser and integration checks.
 
-The tested cohort uses **4.2.1** for Effect, the Node platform, SQLite, UI DevTools and `@effect/vitest`. The tools are `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading.
+The tested cohort uses **4.2.2** for Effect, the Node platform, SQLite, UI DevTools and `@effect/vitest`. The tools are `@effect/tsgo` **0.78.0**, TSRS **7.1.0-rc.3**, TypeScript **7.0.2**, Oxlint **1.97.0**, `@cloudflare/oxlint-config` **0.3.0**, and Oxfmt **0.83.0**. TSRS is an explicit prerelease exception. This version of `@effect/tsgo` supports Oxlint through 1.97.0 and TSRS through 7.1.0-rc.3. Check its supported versions before upgrading and use the patched runner via `pnpm lint`. Keep the lockfile and revalidate the cohort together when upgrading.
 
 The root [Oxlint config](oxlint.config.ts) extends [Cloudflare's preset](https://github.com/cloudflare/oxlint-config) and the Effect preset. Check coverage follows those packages and the repository's explicit rules. The retired vendored plugin and its provenance are available in Git history.
 
