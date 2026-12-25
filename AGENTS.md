@@ -2,6 +2,8 @@
 
 Use [The Stack](https://the-stack.urbanfaubion.com/llms.txt) as the guide for technology choices, engineering principles, and development practices in this project.
 
+Consume [the setup defaults](README.md#adopt-the-stacks-tooling-defaults) from a reviewed Stack skill. Keep runnable examples, exact commands, compatibility tests and evidence for this application here.
+
 ## Review the specification first
 
 Separate specifications from implementations. Start with [the Notes contract](packages/core/src/contract.ts), [RPC](packages/core/src/protocol/rpc.ts) and [migrations](packages/db-sqlite/src/migrations.ts). For shared changes show the specification before and after, affected callers and checks. Explain who can act, what is stored or exposed, how failures reach users and which guarantees need implementation review. Keep operation declarations independent of providers and link the evidence for success and failure.
